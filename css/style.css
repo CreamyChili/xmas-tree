@@ -262,12 +262,22 @@ input[type='file'] {
     /* 手机上既没有键盘也用不上拖拽提示，藏掉省地方 */
     .hint-text { display: none; }
 
+    /*
+     * 摄像头预览原本占左上角 140×105，正好压住「Merry Christmas」的开头，
+     * 手机上挪到右下、缩到 96×72，浮在按钮组上方。
+     */
     #webcam-wrapper {
-        width: 140px;
-        height: 105px;
-        bottom: auto;
-        top: 20px;
-        left: 20px;
+        width: 96px;
+        height: 72px;
+        top: auto;
+        bottom: 92px;
+        left: auto;
+        right: 10px;
+    }
+
+    #status-info {
+        font-size: 8px;
+        padding: 1px 3px;
     }
 }
 
@@ -380,49 +390,70 @@ input[type='file'] {
     #onboarding { animation: none; }
 }
 
-#love-note{position:fixed;right:5vw;top:50%;transform:translateY(-50%);max-width:300px;color:#ffd9e6;
-font-family:'Cinzel','Noto Serif SC',serif;line-height:2;font-size:15px;text-shadow:0 0 12px #ff6fa8;z-index:5;pointer-events:none}
-#love-note b{display:block;font-size:20px;color:#f2c46d;margin-bottom:8px}
 /*
- * 手机上正文原本钉在底部 4vh，正好落在按钮组下面被压住。
- * 底部按钮组约占 84px，正文改为浮在它上方，并垫一层暗色卡片保证压着树也看得清。
+ * 留言放右上角：桌面端的按钮组就占着右上，所以从按钮下方 148px 起排；
+ * 右对齐，让整块文字贴着右侧的天空，不压到中间的树。
+ */
+#love-note {
+    position: fixed;
+    top: 176px;
+    right: 3vw;
+    max-width: 300px;
+    transform: none;
+    text-align: right;
+    color: #ffd9e6;
+    font-family: 'Cinzel', 'Noto Serif SC', serif;
+    line-height: 2;
+    font-size: 15px;
+    text-shadow: 0 0 12px #ff6fa8;
+    z-index: 5;
+    pointer-events: none;
+}
+
+#love-note b {
+    display: block;
+    font-size: 20px;
+    color: #f2c46d;
+    margin-bottom: 8px;
+}
+
+/*
+ * 手机上按钮移到了屏幕底部，右上角腾了出来，但画面窄、树几乎顶满宽度，
+ * 所以这里收紧字号和宽度贴角落，配合 scene.js 里窄屏拉远的下移取景。
  */
 @media (max-width: 720px) {
     #love-note {
-        position: fixed;
-        top: auto;
-        bottom: 92px;
-        left: 14px;
-        right: 14px;
-        max-width: none;
-        transform: none;
-        padding: 10px 12px;
+        top: 68px;
+        right: 10px;
+        left: auto;
+        width: 46vw;
+        max-width: 210px;
+        padding: 8px 10px;
         box-sizing: border-box;
-        font-size: 12px;
-        line-height: 1.55;
-        text-align: center;
-        background: rgba(12, 4, 14, 0.45);
-        border: 1px solid rgba(242, 196, 109, 0.2);
-        border-radius: 10px;
-        -webkit-backdrop-filter: blur(4px);
-        backdrop-filter: blur(4px);
-        text-shadow: 0 0 10px rgba(255, 111, 168, 0.75);
+        font-size: 10.5px;
+        line-height: 1.5;
+        text-align: left;
+        background: rgba(12, 4, 14, 0.38);
+        border: 1px solid rgba(242, 196, 109, 0.18);
+        border-radius: 8px;
+        -webkit-backdrop-filter: blur(3px);
+        backdrop-filter: blur(3px);
     }
 
     #love-note b {
-        font-size: 15px;
-        margin-bottom: 4px;
+        font-size: 12.5px;
+        margin-bottom: 3px;
     }
 }
 
-/* 矮屏（横屏手机）再收一档，别把正文顶到标题上 */
+/* 矮屏（横屏手机）把字号和留白再收一档 */
 @media (max-width: 720px) and (max-height: 560px) {
     #love-note {
-        bottom: 84px;
-        font-size: 11px;
-        line-height: 1.5;
-        padding: 8px 10px;
+        top: 54px;
+        font-size: 9.5px;
+        line-height: 1.45;
+        padding: 6px 8px;
     }
 
-    #love-note b { font-size: 13px; margin-bottom: 2px; }
+    #love-note b { font-size: 11.5px; margin-bottom: 2px; }
 }
