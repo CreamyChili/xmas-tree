@@ -1,7 +1,8 @@
 /**
  * 开场长镜头：
- *   礼盒浮现 → 掀盖透光 → 蓄光 → 向上喷发＋爆闪 →
- *   星尘像飘带一样弯成一颗爱心 → 爱心炸开、摊平 → 落成树底的粉色银河星盘 →
+ *   礼盒浮现 → 掀盖透光 → 盒内光点向中心聚拢、亮度攀升 →
+ *   光丝被拉出盒口、聚成一颗活的粒子爱心 → 心跳一拍 →
+ *   光束与星尘向上冲出、带一下爆闪 → 光柱向外绽开落成树底粉色银河星盘 →
  *   以星盘为底螺旋向上、收成树形 → 点亮树顶。
  *
  * 这里只负责三件事：
@@ -21,9 +22,9 @@ import { createGlowTexture } from './utils.js';
 const BOX_Y = -2.6;
 const BOX_CENTER = new THREE.Vector3(0, BOX_Y + 0.3, 0);
 
-/** 爱心的中心高度与大小 */
-const HEART_Y = 4.2;
-const HEART_SCALE = 0.4;
+/** 爱心的中心高度与大小：整颗心悬在盒口正上方，和礼盒是同一组光 */
+const HEART_Y = 7.0;
+const HEART_SCALE = 0.17;
 
 /** 星盘躺平的高度，比 galaxy.js 那层光稍微高一点，粒子落地时才不会被它盖住 */
 const GALAXY_Y = CONFIG.galaxy.y + 0.7;
@@ -34,7 +35,7 @@ const APEX_Y = 11.2;
 /** 礼盒整体放大一点，才能在一整屏里当主角 */
 const BOX_SCALE = 3.6;
 
-const DECOR_TYPES = new Set(['GIFT', 'APPLE', 'BOW', 'COOKIE', 'BEARD']);
+const DECOR_TYPES = new Set(['APPLE']);
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const easeOutCubic = (u) => 1 - Math.pow(1 - u, 3);
@@ -49,6 +50,7 @@ let time = 0;
 let boxGroup = null;
 let lid = null;
 let boxMats = [];
+let lidMats = [];
 let innerGlow = null;
 let burstGlow = null;
 let innerLight = null;
@@ -60,7 +62,8 @@ let started = false;
 
 const paths = new WeakMap();
 const _v = new THREE.Vector3();
-const _burstPoint = new THREE.Vector3();
+const _from = new THREE.Vector3();
+const _liftEnd = new THREE.Vector3();
 const _helixEnd = new THREE.Vector3();
 const _heart = new THREE.Vector3();
 const _disc = new THREE.Vector3();
@@ -78,10 +81,9 @@ function buildSchedule() {
     PHASES.boxIn = step(T.boxIn);
     PHASES.open = step(T.open);
     PHASES.charge = step(T.charge);
-    PHASES.burst = step(T.burst);
-    PHASES.ribbon = step(T.ribbon);
-    PHASES.heartHold = step(T.heartHold);
-    PHASES.heartBurst = step(T.heartBurst);
+    PHASES.heartForm = step(T.heartForm);
+    PHASES.heartBeat = step(T.heartBeat);
+    PHASES.lift = step(T.lift);
     PHASES.galaxy = step(T.galaxy);
     PHASES.spiral = step(T.spiral);
     PHASES.converge = step(T.converge);
@@ -115,23 +117,14 @@ function pathFor(p) {
         Math.sin(offAngle) * offRadius
     );
 
-    // 喷发方向：整体向上偏，避免粒子糊成一圈
+    // 出盒时的横向散角：光丝从盒口被拉出来，各自走得偏一点
     const dirAngle = rnd() * Math.PI * 2;
-    const tilt = 0.55 + rnd() * 0.7;   // 0.55~1.25 弧度，越高越直立
-    const dir = new THREE.Vector3(
-        Math.cos(dirAngle) * Math.cos(tilt),
-        Math.sin(tilt),
-        Math.sin(dirAngle) * Math.cos(tilt)
-    ).normalize();
-
     const data = {
         boxOff,
-        dir,
-        burstLen: 1.9 + rnd() * 3.2,
-        // 爱心：沿心形曲线排一圈，厚薄和前后错开一点，才有"飘带"的体积感
+        // 爱心：沿心形曲线排一圈，厚薄和前后错开一点，才有体积感
         heartT: rnd() * Math.PI * 2,
-        heartThick: 0.78 + rnd() * 0.24,
-        heartZ: (rnd() - 0.5) * 0.7,
+        heartThick: 0.9 + rnd() * 0.16,
+        heartZ: (rnd() - 0.5) * 0.55,
         sway: rnd(),
         // 飘带：每颗粒子走一条自己独有的弧 —— 抬升高度、侧向扭劲、摆动相位都不同，
         // 几千条略有差异的弧叠一起，才是一片活的丝带，而不是一条被推着走的死线。
@@ -212,7 +205,7 @@ export function introTime() {
 /** 树底星盘、背景光晕按这个进度淡入：从爱心炸开那一刻开始，跟着粒子一起落成星盘 */
 export function revealProgress() {
     if (!PHASES.galaxy) return 1;
-    const start = PHASES.heartBurst[0] + 0.25;
+    const start = PHASES.lift[0] + 0.15;
     const span = PHASES.galaxy[1] - start + 1.2;
     return clamp01((time - start) / span);
 }
@@ -223,19 +216,46 @@ export function skipIntro() {
     time = PHASES.total - 0.02;
 }
 
-/** 心形曲线上的一点（经典心形参数方程），乘以厚度系数做成有宽度的飘带 */
-function heartPoint(d, out) {
-    const t = d.heartT;
-    const hx = 16 * Math.pow(Math.sin(t), 3);
+/**
+ * 心形锚点（经典心形参数方程）。
+ *
+ * s 控制整颗心的大小（0 = 缩成一点），tNow 让心"活着"：每颗粒子自己的呼吸相位
+ * 让边缘毛茸茸地起伏，整颗心再极缓地轻摆、绕竖轴微转。
+ * 一张正对着镜头、纹丝不动的图形就是"僵"的来源。
+ */
+function heartAnchor(d, s, tNow, out) {
+    if (s <= 0.0001) {
+        out.set(0, HEART_Y, 0);
+        return out;
+    }
+
+    const tt = d.heartT;
+    const hx = 16 * Math.pow(Math.sin(tt), 3);
     const hy =
-        13 * Math.cos(t) -
-        5 * Math.cos(2 * t) -
-        2 * Math.cos(3 * t) -
-        Math.cos(4 * t);
+        13 * Math.cos(tt) -
+        5 * Math.cos(2 * tt) -
+        2 * Math.cos(3 * tt) -
+        Math.cos(4 * tt);
+
+    // 呼吸：相邻粒子的相位不同，边缘像被微风吹过
+    const breathe = 1 + 0.045 * Math.sin(tNow * 2.3 + d.phase * 1.7);
+    const k = HEART_SCALE * d.heartThick * s * breathe;
+
+    // 整颗心的轻摆与微转（幅度都很小，只在余光里看得出来）
+    const sway = Math.sin(tNow * 1.1 + d.phase * 0.25) * 0.16 * s;
+    const turn = Math.sin(tNow * 0.75) * 0.16;
+
+    const x0 = hx * k + sway;
+    const y0 = hy * k + Math.sin(tNow * 1.6 + d.phase * 0.4) * 0.12 * s;
+    const z0 = d.heartZ * s * 3.2 + Math.cos(tNow * 1.25 + d.phase) * 0.09 * s;
+
+    const cos = Math.cos(turn);
+    const sin = Math.sin(turn);
+
     out.set(
-        hx * HEART_SCALE * d.heartThick,
-        HEART_Y + hy * HEART_SCALE * d.heartThick,
-        d.heartZ
+        x0 * cos + z0 * sin,
+        HEART_Y + y0,
+        -x0 * sin + z0 * cos
     );
     return out;
 }
@@ -243,13 +263,13 @@ function heartPoint(d, out) {
 /**
  * 每颗粒子的当地时间。
  *
- * 喷发阶段需要粒子之间错开一拍（不然所有粒子同时在同一高度，看着是一道扁环），
- * 但到了画心、落星盘，这种错峰会让画面糊成一团 —— 爱心还没成形，
- * 跑得快的粒子已经在下面铺星盘了。所以错峰只在喷发时生效，
- * 喷完之后压缩到原来的 15%，大家基本同步。
+ * 蓄光阶段粒子之间要错开一拍（不然所有粒子同时在同一位置，看着是一坨死光），
+ * 但到了画心、落星盘，这种错峰会让画面糊成一团 —— 心还没成形，
+ * 跑得快的粒子已经跑去铺星盘了。所以错峰只在蓄光时生效，
+ * 之后压缩到原来的 15%，大家基本同步。
  */
 function localTime(d) {
-    const compress = clamp01((time - PHASES.burst[0]) / Math.max(0.2, CONFIG.intro.burst));
+    const compress = clamp01((time - PHASES.charge[0]) / Math.max(0.2, CONFIG.intro.charge));
     return time - d.delay * (1 - 0.85 * compress);
 }
 
@@ -301,102 +321,99 @@ export function introTarget(p, out) {
     const d = pathFor(p);
     const t = localTime(d);
 
-    // 1) 盒内蓄光：先待在盒子里，蓄光阶段向中心收一点
+    // 1) 盒内蓄光：光点在盒里越收越紧，一边收一边抖，亮度一路往上走
     if (t <= PHASES.charge[1]) {
         const k = clamp01((t - PHASES.charge[0]) / CONFIG.intro.charge);
-        out.copy(BOX_CENTER).addScaledVector(d.boxOff, 1 - 0.6 * easeInCubic(k));
+        out.copy(BOX_CENTER).addScaledVector(d.boxOff, 1 - 0.82 * easeInCubic(k));
+        out.y += Math.sin(time * 3.1 + d.phase) * 0.07 * (1 - k);
         return out;
     }
 
-    // 2) 喷发：沿各自方向冲出盒口
-    if (t <= PHASES.burst[1]) {
-        const u = clamp01((t - PHASES.burst[0]) / CONFIG.intro.burst);
-        const e = easeOutCubic(u);
-        out.copy(BOX_CENTER).addScaledVector(d.dir, d.burstLen * e);
-        out.y += e * 2.2;
-        return out;
-    }
-
-    // 喷发终点：爱心从这里被"画"出来
-    _burstPoint.copy(BOX_CENTER).addScaledVector(d.dir, d.burstLen);
-    _burstPoint.y += 1.2;
-
-    heartPoint(d, _heart);
-
-    // 3) 飘带成心：粒子顺着一条同向旋过去的弧线滑到心形上，途中带阻尼回弹、
-    //    各自高度与侧向扭劲都不同，收尾再收干净。直线 + 匀速是所有"僵"的来源。
-    if (t <= PHASES.ribbon[1]) {
-        const u = clamp01((t - PHASES.ribbon[0]) / CONFIG.intro.ribbon);
+    // 2) 聚成爱心：盒口的光丝被一把拉出来，各自沿一条弧线贴到心形上；
+    //    整颗心同时由小长大、越来越亮 —— 是"从盒里长出来"，不是"凭空变出来"。
+    if (t <= PHASES.heartForm[1]) {
+        const u = clamp01((t - PHASES.heartForm[0]) / CONFIG.intro.heartForm);
         const phi = d.heartT / (Math.PI * 2);       // 0~1，决定它排在心形的哪一段
 
-        // 依次出发，各自再抖一点时间差，边缘才不是一条整齐的推进线
-        const startAt = phi * 0.42 + d.sway * 0.12;
-        const local = clamp01((u - startAt) / 0.46);
-        const e = easeSpring(local);                 // 甩出去、回弹、收住
+        // 沿心形曲线的顺序依次出发，再各自抖一点时间差，边缘才不是一条整齐的推进线
+        const startAt = phi * 0.4 + d.sway * 0.12;
+        const local = clamp01((u - startAt) / 0.5);
+        const e = easeSpring(local);                 // 被吸过去、冲过头、回弹收住
 
-        // 弧线中途抬起来一点，每颗粒子抬的高度不同 → 叠成有厚度的飘带
-        arcControl(_burstPoint, _heart, _ctrl);
-        _ctrl.y += d.arcLift;
-        bezier(out, _burstPoint, _ctrl, _heart, e);
+        // 心从盒口一小团慢慢长到满尺寸
+        const grow = 0.32 + 0.68 * easeOutCubic(u);
+        heartAnchor(d, grow, time, _heart);
 
-        // 侧向扭劲：飞行中段在弧线两侧各偏一点，走出轻微的 S 形
+        // 起点就是蓄光结束时它所在的位置（盒内那团光的边缘），
+        // 这样从"盒里"接到"飞出来"不会有一下跳。
+        _from.copy(BOX_CENTER).addScaledVector(d.boxOff, 0.18);
+
+        // 弧线：每颗粒子抬升高度、侧偏方向都不同，几千条略有差异的弧叠起来才是一片活的丝带
+        arcControl(_from, _heart, _ctrl);
+        _ctrl.y += d.arcLift * (1 - local * 0.6);
+        bezier(out, _from, _ctrl, _heart, e);
+
         if (local > 0 && local < 1) {
             const bow = Math.sin(Math.PI * local);
-            const dx = _heart.x - _burstPoint.x;
-            const dz = _heart.z - _burstPoint.z;
+            const dx = _heart.x - _from.x;
+            const dz = _heart.z - _from.z;
             const len = Math.hypot(dx, dz) || 1;
             const k = bow * d.swirl;
             out.x += (-dz / len) * k;
             out.z += (dx / len) * k;
-            // 一边飞一边轻摆，靠近心形时收干净，落位才不抖
+            // 一边飞一边轻摆，落位时收干净，才不抖
             const wobble = bow * (1 - local);
-            out.x += Math.cos(d.phase + local * 5.2) * wobble * 0.55;
-            out.y += Math.sin(d.phase + local * 4.4) * wobble * 0.45;
+            out.x += Math.cos(d.phase + local * 5.2) * wobble * 0.5;
+            out.y += Math.sin(d.phase + local * 4.4) * wobble * 0.42;
         }
         return out;
     }
 
-    // 4) 成形后停一拍：整颗心缓缓转过一点角度、轻轻跳两下，星尘跟着游丝一样抖
-    if (t <= PHASES.heartHold[1]) {
-        const u = clamp01((t - PHASES.heartHold[0]) / CONFIG.intro.heartHold);
-        // 两次心跳，幅度递减
-        const beat = (1 - u) * Math.abs(Math.sin(u * Math.PI * 3));
-        const pulse = 1 + beat * 0.1;
-        // 极缓的偏转，让这颗心看着是立体的、在呼吸，而不是一张贴上去的图
-        const turn = Math.sin(time * 0.85) * 0.1;
-        const cos = Math.cos(turn);
-        const sin = Math.sin(turn);
-
-        out.set(
-            _heart.x * pulse * cos - _heart.z * pulse * sin,
-            HEART_Y + (_heart.y - HEART_Y) * pulse,
-            _heart.x * pulse * sin + _heart.z * pulse * cos
-        );
-        out.x += Math.sin(time * 3.4 + d.heartT * 6) * 0.07;
-        out.y += Math.cos(time * 2.9 + d.heartT * 5) * 0.07;
+    // 3) 心跳：停一拍，整颗心轻轻跳两下、微微摆动，星尘像游丝一样抖
+    if (t <= PHASES.heartBeat[1]) {
+        const u = clamp01((t - PHASES.heartBeat[0]) / CONFIG.intro.heartBeat);
+        // 两下心跳，幅度递减；用 sin 的绝对值，收缩是"一下"而不是"一摆"
+        const beat = Math.abs(Math.sin(u * Math.PI * 2.1)) * (1 - u * 0.5);
+        heartAnchor(d, 1 + beat * 0.075, time, out);
         return out;
     }
 
-    // 5) 爱心炸开、摊平：向外撒开并落下去，是"炸"不是"平移"
-    if (t <= PHASES.heartBurst[1]) {
-        const u = clamp01((t - PHASES.heartBurst[0]) / CONFIG.intro.heartBurst);
+    // 4) 向上冲出：整颗心被抽成一道向上的光，越往上越细，同时爆闪一下
+    if (t <= PHASES.lift[1]) {
+        const u = clamp01((t - PHASES.lift[0]) / CONFIG.intro.lift);
+        const e = u * u * (1.7 - 0.7 * u);            // 先蓄一下、再猛地拔起来
+        heartAnchor(d, 1, time, _heart);
+        // 整颗心被抽细成一道光柱：横向收得越狠，越像一束光而不是一团烟
+        const squeeze = 1 - 0.76 * e;
+        out.set(_heart.x * squeeze, _heart.y + e * 4.6, _heart.z * squeeze);
+        return out;
+    }
+
+    // 5) 光柱向外绽开、落成星盘：先炸出一圈光再摊平，是"绽"不是"飘下去"
+    if (t <= PHASES.galaxy[1]) {
+        const u = clamp01((t - PHASES.galaxy[0]) / CONFIG.intro.galaxy);
         const e = easeOutCubic(u);
+
+        heartAnchor(d, 1, time, _heart);
+        _liftEnd.set(_heart.x * 0.42, _heart.y + 4.6, _heart.z * 0.42);
         _disc.set(
             Math.cos(d.discAngle) * d.discR,
             GALAXY_Y + d.discJitter,
             Math.sin(d.discAngle) * d.discR
         );
 
-        out.lerpVectors(_heart, _disc, e);
-        // 先微微扬起再落下去，炸开的弧线才不是一条直落
-        out.y += Math.sin(Math.PI * u) * 1.8;
-        out.x += Math.sin(Math.PI * u) * Math.cos(d.discAngle) * 1.2;
-        out.z += Math.sin(Math.PI * u) * Math.sin(d.discAngle) * 1.2;
+        out.lerpVectors(_liftEnd, _disc, e);
+
+        // 绽开的一圈：先向外推、再收下来铺成盘
+        const bloom = Math.sin(Math.PI * Math.min(1, u * 1.12));
+        out.x += bloom * Math.cos(d.discAngle) * 2.4;
+        out.z += bloom * Math.sin(d.discAngle) * 2.4;
+        out.y += bloom * 1.2;
         return out;
     }
 
-    // 5) 星盘：躺平在树底，慢慢积成粉色银河
-    if (t <= PHASES.galaxy[1]) {
+    // 6) 星盘：躺平在树底，慢慢积成粉色银河
+    if (t <= PHASES.spiral[0]) {
         out.set(
             Math.cos(d.discAngle) * d.discR,
             GALAXY_Y + d.discJitter,
@@ -454,20 +471,29 @@ export function introTarget(p, out) {
     return out;
 }
 
-/** 开场期间粒子的缩放：盒内是微光，喷发后逐渐长回原尺寸。 */
+/** 开场期间粒子的缩放：盒内是微光，成心时越来越亮，之后长回原尺寸。 */
 export function introScale(p) {
     const d = pathFor(p);
     const t = localTime(d);
     const base = p.baseScale;
 
-    // 装饰物（礼盒、苹果、蝴蝶结…）在开场里先当普通星尘用，
-    // 等树成形的那一刻才长回真实大小 —— 否则一大坨果子会糊住整段分镜。
+    // 小苹果在开场里先当普通星尘用，
+    // 等树成形的那一刻才长回真实大小 —— 否则几颗果子会糊住整段分镜。
     const isDecor = DECOR_TYPES.has(p.type);
 
     let s;
-    if (t <= PHASES.charge[1]) s = base * 0.32;
-    else if (t <= PHASES.burst[1]) s = base * (0.32 + 0.62 * easeOutCubic(clamp01((t - PHASES.burst[0]) / CONFIG.intro.burst)));
-    else s = base;
+    if (t <= PHASES.charge[1]) {
+        s = base * 0.3;
+    } else if (t <= PHASES.heartForm[1]) {
+        // 亮度攀升：粒子一边归位一边长大
+        const k = easeOutCubic(clamp01((t - PHASES.heartForm[0]) / CONFIG.intro.heartForm));
+        s = base * (0.3 + 0.68 * k);
+    } else if (t <= PHASES.heartBeat[1]) {
+        // 心跳时整颗心跟着一胀一缩
+        const u = clamp01((t - PHASES.heartBeat[0]) / CONFIG.intro.heartBeat);
+        const beat = Math.abs(Math.sin(u * Math.PI * 2.1)) * (1 - u * 0.5);
+        s = base * (1 + beat * 0.22);
+    } else s = base;
 
     if (isDecor) {
         const grow = clamp01((t - PHASES.converge[0]) / Math.max(0.6, CONFIG.intro.converge * 0.85));
@@ -540,6 +566,11 @@ function createGiftBox() {
     });
     boxMats.push(roseMat, goldMat);
 
+    // 盒盖单独一份材质：掀开之后要化成光尘淡掉，不能跟着盒身一起走
+    const lidRoseMat = roseMat.clone();
+    const lidGoldMat = goldMat.clone();
+    lidMats = [lidRoseMat, lidGoldMat];
+
     const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.8, 2.6), roseMat);
     body.position.y = 0.9;
     group.add(body);
@@ -555,10 +586,10 @@ function createGiftBox() {
 
     lid = new THREE.Group();
     lid.position.y = 1.9;
-    const lidSlab = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.42, 2.9), roseMat);
+    const lidSlab = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.42, 2.9), lidRoseMat);
     lid.add(lidSlab);
-    const lidRibbonA = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.46, 2.94), goldMat);
-    const lidRibbonB = new THREE.Mesh(new THREE.BoxGeometry(2.94, 0.46, 0.36), goldMat);
+    const lidRibbonA = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.46, 2.94), lidGoldMat);
+    const lidRibbonB = new THREE.Mesh(new THREE.BoxGeometry(2.94, 0.46, 0.36), lidGoldMat);
     lid.add(lidRibbonA, lidRibbonB);
     group.add(lid);
 
@@ -614,39 +645,48 @@ function animateBox() {
         boxGroup.rotation.y = 0.42 + (1 - e) * 0.9;
     }
 
-    // 掀盖：盖子抬起 1.5 并向后仰，盒内光透出来
+    // 掀盖：盖子抬起、向后仰，盒内光透出来；
+    // 光丝被抽出去之后，盖子就化成光尘淡掉，把盒口整个让给那颗心。
     const openU = clamp01((t - PHASES.open[0]) / (CONFIG.intro.open + 0.25));
     if (openU > 0 && lid) {
         const e = easeOutCubic(openU);
-        lid.position.y = 1.9 + e * 1.55;
+        lid.position.y = 1.9 + e * 1.9;
         lid.rotation.x = -e * 0.62;
         lid.rotation.z = e * 0.12;
+
+        const fade = clamp01((t - PHASES.charge[0]) / (CONFIG.intro.charge + CONFIG.intro.heartForm * 0.7));
+        lidMats.forEach((m) => { m.opacity = 1 - fade; });
+        lid.position.y += fade * 0.7;
+        lid.visible = fade < 0.995;
     }
 
-    // 蓄光：光晕越来越亮，点光把盒子内部照亮，盒身自己也透出光
+    // 蓄光：光晕越来越亮，点光把盒子内部照亮，盒身自己也透出光；
+    // 成心那一段整盒继续往上加亮（光丝是"被抽"出去的）；
+    // 最后一刻（lift）闪一下爆光，然后礼盒退场。
     const chargeU = clamp01((t - PHASES.charge[0]) / (CONFIG.intro.charge + 0.15));
-    const burstU = t >= PHASES.burst[0] ? clamp01((t - PHASES.burst[0]) / 0.55) : 0;
+    const heartU = clamp01((t - PHASES.heartForm[0]) / (CONFIG.intro.heartForm + CONFIG.intro.heartBeat));
+    const liftU = t >= PHASES.lift[0] ? clamp01((t - PHASES.lift[0]) / 0.5) : 0;
 
     boxMats.forEach((m) => {
-        m.emissiveIntensity = 0.35 + chargeU * 1.5 + burstU * 1.6;
+        m.emissiveIntensity = 0.35 + chargeU * 1.15 + heartU * 0.85 + liftU * 1.8;
     });
 
     if (innerGlow) {
-        innerGlow.material.opacity = Math.min(1, openU * 0.55 + chargeU * 0.95);
-        innerGlow.scale.setScalar(0.6 + chargeU * 1.7 + burstU * 2.2);
+        innerGlow.material.opacity = Math.min(1, openU * 0.5 + chargeU * 0.9);
+        innerGlow.scale.setScalar(0.6 + chargeU * 1.5 + heartU * 1.3 + liftU * 1.9);
     }
     if (innerLight) {
-        innerLight.intensity = chargeU * 26 + burstU * 60;
+        innerLight.intensity = chargeU * 24 + heartU * 12 + liftU * 46;
     }
     if (burstGlow) {
-        // 喷发瞬间闪一下随即收掉
-        burstGlow.material.opacity = burstU > 0 ? Math.max(0, 1 - burstU) * 0.9 : 0;
-        burstGlow.scale.setScalar(0.5 + burstU * 7);
+        // 上冲瞬间闪一下随即收掉：紧一点的一团光，别糊成一个大白球
+        burstGlow.material.opacity = liftU > 0 ? Math.max(0, 1 - liftU) * 0.8 : 0;
+        burstGlow.scale.setScalar(0.4 + liftU * 4.6);
     }
 
-    // 喷发之后礼盒沉回树根并淡出，把舞台让给树和星盘
-    if (t > PHASES.burst[1]) {
-        const k = clamp01((t - PHASES.burst[1]) / 1.6);
+    // 上冲之后礼盒沉回树根并淡出，把舞台让给树和星盘
+    if (t > PHASES.lift[1]) {
+        const k = clamp01((t - PHASES.lift[1]) / 1.6);
         boxGroup.position.y = BOX_Y - k * 8.2;
         boxGroup.scale.setScalar((1 - k * 0.55) * BOX_SCALE);
         boxMats.forEach((m) => { m.opacity = 1 - k; });
@@ -656,25 +696,31 @@ function animateBox() {
     }
 }
 
-/** 爱心炸开的一瞬间：中心闪一下，然后向外铺成星盘 */
+/**
+ * 爱心中心的光晕。
+ *
+ * 成心那一段它是"亮度攀升"的底光（跟着心跳一起起伏），
+ * 上冲的一瞬间炸成一下爆闪 —— 爆闪归爆闪，是柔的一下，不是刺眼的白。
+ */
 function animateHeartGlow() {
     if (!heartGlow) return;
 
-    const from = PHASES.heartBurst[0];
-    if (time < from) {
-        heartGlow.visible = false;
-        return;
-    }
-
-    const u = clamp01((time - from) / 0.42);
-    if (u >= 1) {
+    const from = PHASES.heartForm[0];
+    if (time < from || time > PHASES.lift[1] + 0.55) {
         heartGlow.visible = false;
         return;
     }
 
     heartGlow.visible = true;
-    heartGlow.material.opacity = Math.pow(1 - u, 1.5) * 0.75;
-    heartGlow.scale.setScalar(1.6 + u * 9);
+
+    const formU = clamp01((time - from) / (CONFIG.intro.heartForm + CONFIG.intro.heartBeat));
+    const liftU = clamp01((time - PHASES.lift[0]) / 0.55);
+    const flash = time >= PHASES.lift[0] ? Math.max(0, 1 - liftU) : 0;
+    const pulse = 1 + 0.12 * Math.sin(time * 4.6);
+
+    heartGlow.material.opacity = (0.12 + 0.32 * formU) * pulse + flash * 0.55;
+    heartGlow.scale.setScalar((2.4 + formU * 2.2) * pulse + flash * 4.4);
+    heartGlow.position.y = HEART_Y + Math.sin(time * 1.6) * 0.14 + liftU * liftU * 5.2;
 }
 
 function animateStar() {

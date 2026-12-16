@@ -54,7 +54,7 @@ export function createTree() {
         { type: 'SPARK_PINK', geo: geo.spark, mat: mat.pink,  weight: 0.47, scale: [0.16, 0.33] },
         { type: 'SPARK_GOLD', geo: geo.spark, mat: mat.gold,  weight: 0.34, scale: [0.15, 0.3] },
         { type: 'GEM',        geo: geo.gem,   mat: mat.gem,   weight: 0.18, scale: [0.18, 0.34] },
-        { type: 'APPLE',      geo: geo.apple, mat: mat.apple, weight: 0.01, scale: [0.8, 1.1] },
+        { type: 'APPLE',      geo: geo.apple, mat: mat.apple, weight: 0.006, scale: [0.6, 0.85] },
     ];
 
     // InstancedMesh 的容量必须提前确定，所以先掷骰子决定每种各有几个
