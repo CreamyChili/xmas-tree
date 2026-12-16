@@ -1,12 +1,14 @@
 /**
- * 树身：星尘粒子 + 节日小装饰（迷你礼盒 / 小苹果 / 蝴蝶结 / 曲奇 / 白胡子）+ 树顶星芒。
+ * 树身：星尘粒子 + 枝头的几颗小苹果 + 树顶星芒。
  *
  * 所有装饰走 InstancedMesh：同一种「几何体 + 材质」只提交一次 draw call。
  * 单颗都做得很小（星尘 0.16~0.34），靠数量堆出细碎、柔和、有景深的星尘感，
  * 而不是几块大颗粒拼在一起。
+ *
+ * 想加回礼盒 / 蝴蝶结 / 曲奇之类的装饰：在 geo 和 mat 里各加一条，
+ * 再往 kinds 里加一行（weight 是出现概率，别超过 0.01 太多）。
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from './config.js';
 import { mainGroup, camera, clock } from './scene.js';
 import { Particle, particleSystem, registerInstancedMesh } from './particle.js';
@@ -19,11 +21,7 @@ export function createTree() {
     const geo = {
         spark: new THREE.SphereGeometry(0.5, 10, 8),
         gem: new THREE.IcosahedronGeometry(0.5, 0),
-        gift: new THREE.BoxGeometry(0.52, 0.52, 0.52),
         apple: new THREE.SphereGeometry(0.45, 14, 12),
-        bow: makeBowGeometry(),
-        cookie: new THREE.CylinderGeometry(0.3, 0.3, 0.22, 16),
-        beard: makeBeardGeometry(),
     };
 
     const mat = {
@@ -43,45 +41,20 @@ export function createTree() {
             emissive: 0xff86bd, emissiveIntensity: 1.35,
             metalness: 0.4, roughness: 0.15,
         }),
-        gift: new THREE.MeshPhysicalMaterial({
-            color: 0xe0407a,
-            emissive: 0x9a1236, emissiveIntensity: 0.95,
-            metalness: 0.35, roughness: 0.28, clearcoat: 0.9,
-        }),
         apple: new THREE.MeshPhysicalMaterial({
             color: CONFIG.colors.accentRed,
             metalness: 0.3, roughness: 0.16, clearcoat: 1.0,
             emissive: 0x6e0018, emissiveIntensity: 0.8,
         }),
-        bow: new THREE.MeshStandardMaterial({
-            color: 0xff9ec8,
-            emissive: 0xff5f9e, emissiveIntensity: 0.85,
-            metalness: 0.3, roughness: 0.35,
-        }),
-        cookie: new THREE.MeshStandardMaterial({
-            color: 0xd99b5f,
-            emissive: 0x8a4a18, emissiveIntensity: 0.6,
-            metalness: 0.2, roughness: 0.6,
-        }),
-        beard: new THREE.MeshStandardMaterial({
-            color: 0xfff7f2,
-            emissive: 0xffe6f0, emissiveIntensity: 0.95,
-            metalness: 0.1, roughness: 0.65,
-        }),
     };
 
-    // 权重：星尘占大头，装饰物点缀其间；scale 是每颗的尺寸区间。
-    // 装饰物要"看得见"：在 26 个单位高的树上，直径 1.5~2 个单位才认得出形状，
-    // 所以颗数压到 140 左右、单颗放大到星尘的六到八倍。
+    // 权重：几乎全是星尘，只在枝头挂几颗小苹果点缀。
+    // 装饰物再好看也是陪衬 —— 一多就把整棵树变成一堆果子，星尘的通透感全没了。
     const kinds = [
-        { type: 'SPARK_PINK', geo: geo.spark, mat: mat.pink,  weight: 0.46, scale: [0.16, 0.33] },
+        { type: 'SPARK_PINK', geo: geo.spark, mat: mat.pink,  weight: 0.47, scale: [0.16, 0.33] },
         { type: 'SPARK_GOLD', geo: geo.spark, mat: mat.gold,  weight: 0.34, scale: [0.15, 0.3] },
-        { type: 'GEM',        geo: geo.gem,   mat: mat.gem,   weight: 0.178, scale: [0.18, 0.34] },
-        { type: 'GIFT',       geo: geo.gift,  mat: mat.gift,  weight: 0.006, scale: [1.4, 1.9] },
-        { type: 'APPLE',      geo: geo.apple, mat: mat.apple, weight: 0.006, scale: [1.1, 1.5] },
-        { type: 'BOW',        geo: geo.bow,   mat: mat.bow,   weight: 0.005, scale: [1.2, 1.7] },
-        { type: 'COOKIE',     geo: geo.cookie,mat: mat.cookie,weight: 0.003, scale: [1.1, 1.4] },
-        { type: 'BEARD',      geo: geo.beard, mat: mat.beard, weight: 0.002, scale: [1.1, 1.4] },
+        { type: 'GEM',        geo: geo.gem,   mat: mat.gem,   weight: 0.18, scale: [0.18, 0.34] },
+        { type: 'APPLE',      geo: geo.apple, mat: mat.apple, weight: 0.01, scale: [0.8, 1.1] },
     ];
 
     // InstancedMesh 的容量必须提前确定，所以先掷骰子决定每种各有几个
@@ -107,53 +80,8 @@ export function createTree() {
 }
 
 /**
- * 蝴蝶结：两个扁圆环当花瓣，中间一个结，下面两条飘带。
- * 原来的 TorusGeometry 只有一个开口环，放大以后看着像一圈珠子，认不出是蝴蝶结。
+ * 按权重把 total 个名额分配给各种装饰物。
  */
-function makeBowGeometry() {
-    const loop = () => new THREE.TorusGeometry(0.25, 0.07, 8, 20);
-
-    const left = loop();
-    left.scale(1.12, 0.82, 1);
-    left.rotateZ(0.5);
-    left.translate(-0.2, 0.03, 0);
-
-    const right = loop();
-    right.scale(1.12, 0.82, 1);
-    right.rotateZ(-0.5);
-    right.translate(0.2, 0.03, 0);
-
-    const knot = new THREE.BoxGeometry(0.15, 0.16, 0.14);
-
-    const tailL = new THREE.BoxGeometry(0.08, 0.28, 0.05);
-    tailL.rotateZ(0.3);
-    tailL.translate(-0.1, -0.25, 0);
-
-    const tailR = new THREE.BoxGeometry(0.08, 0.28, 0.05);
-    tailR.rotateZ(-0.3);
-    tailR.translate(0.1, -0.25, 0);
-
-    return mergeGeometries([left, right, knot, tailL, tailR], false);
-}
-
-/** 圣诞老人的白胡子：一个朝下的圆锥加两撇上翘的胡须 */
-function makeBeardGeometry() {
-    const beard = new THREE.ConeGeometry(0.32, 0.52, 16, 1);
-    beard.rotateX(Math.PI);
-    beard.translate(0, -0.04, 0);
-
-    const curlL = new THREE.SphereGeometry(0.14, 10, 8);
-    curlL.scale(1.3, 0.8, 0.9);
-    curlL.translate(-0.15, 0.17, 0);
-
-    const curlR = new THREE.SphereGeometry(0.14, 10, 8);
-    curlR.scale(1.3, 0.8, 0.9);
-    curlR.translate(0.15, 0.17, 0);
-
-    return mergeGeometries([beard, curlL, curlR], false);
-}
-
-/** 按权重把 total 个名额分配给各种装饰物。 */
 function rollKinds(kinds, total) {
     const counts = new Array(kinds.length).fill(0);
 

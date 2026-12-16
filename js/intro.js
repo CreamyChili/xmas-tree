@@ -64,6 +64,7 @@ const _burstPoint = new THREE.Vector3();
 const _helixEnd = new THREE.Vector3();
 const _heart = new THREE.Vector3();
 const _disc = new THREE.Vector3();
+const _ctrl = new THREE.Vector3();
 
 function buildSchedule() {
     const T = CONFIG.intro;
@@ -79,6 +80,7 @@ function buildSchedule() {
     PHASES.charge = step(T.charge);
     PHASES.burst = step(T.burst);
     PHASES.ribbon = step(T.ribbon);
+    PHASES.heartHold = step(T.heartHold);
     PHASES.heartBurst = step(T.heartBurst);
     PHASES.galaxy = step(T.galaxy);
     PHASES.spiral = step(T.spiral);
@@ -130,6 +132,12 @@ function pathFor(p) {
         heartT: rnd() * Math.PI * 2,
         heartThick: 0.78 + rnd() * 0.24,
         heartZ: (rnd() - 0.5) * 0.7,
+        sway: rnd(),
+        // 飘带：每颗粒子走一条自己独有的弧 —— 抬升高度、侧向扭劲、摆动相位都不同，
+        // 几千条略有差异的弧叠一起，才是一片活的丝带，而不是一条被推着走的死线。
+        arcLift: 0.4 + rnd() * 2.2,
+        swirl: (rnd() - 0.5) * 2.4,
+        phase: rnd() * Math.PI * 2,
         // 星盘：和 galaxy.js 一样分三条旋臂，粒子落点就能和那层光对上
         discR: 3.5 + Math.pow(rnd(), 0.65) * CONFIG.galaxy.radius,
         discArm: Math.floor(rnd() * 3),
@@ -245,6 +253,49 @@ function localTime(d) {
     return time - d.delay * (1 - 0.85 * compress);
 }
 
+/** 二次贝塞尔：给飘带一条真正弯的飞行路线 */
+function bezier(out, p0, p1, p2, t) {
+    const it = 1 - t;
+    const a = it * it;
+    const b = 2 * it * t;
+    const c = t * t;
+    out.set(
+        a * p0.x + b * p1.x + c * p2.x,
+        a * p0.y + b * p1.y + c * p2.y,
+        a * p0.z + b * p1.z + c * p2.z
+    );
+    return out;
+}
+
+/**
+ * 带阻尼的回弹缓动：起步快、飞到终点前轻微冲过头，再像弹簧一样收住。
+ * 匀速、或者只有一段单调减速的曲线，就是"僵"的来源 —— 绸带被甩出去是会回弹的。
+ */
+function easeSpring(u) {
+    if (u <= 0) return 0;
+    if (u >= 1) return 1;
+    const raw = 1 - Math.exp(-5.2 * u) * Math.cos(7 * u);
+    return raw / (1 - Math.exp(-5.2) * Math.cos(7));
+}
+
+/**
+ * 弧线的控制点：在起点到终点的水平连线旁侧鼓出去一段。
+ * 所有粒子都朝同一侧鼓，整条飘带才像被同一股风卷过去，而不是四散乱飞。
+ */
+function arcControl(p0, p2, out) {
+    const dx = p2.x - p0.x;
+    const dz = p2.z - p0.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const spread = Math.min(6, len * 0.45 + 1.2);
+
+    out.set(
+        (p0.x + p2.x) * 0.5 + (dz / len) * spread,
+        (p0.y + p2.y) * 0.5 + 1.9,
+        (p0.z + p2.z) * 0.5 - (dx / len) * spread
+    );
+    return out;
+}
+
 /** 给 particle.js 用：这颗粒子此刻的位置。 */
 export function introTarget(p, out) {
     const d = pathFor(p);
@@ -272,23 +323,61 @@ export function introTarget(p, out) {
 
     heartPoint(d, _heart);
 
-    // 3) 飘带成心：按心形曲线的先后依次飞过去，看起来像一支发光的笔在画心
+    // 3) 飘带成心：粒子顺着一条同向旋过去的弧线滑到心形上，途中带阻尼回弹、
+    //    各自高度与侧向扭劲都不同，收尾再收干净。直线 + 匀速是所有"僵"的来源。
     if (t <= PHASES.ribbon[1]) {
         const u = clamp01((t - PHASES.ribbon[0]) / CONFIG.intro.ribbon);
         const phi = d.heartT / (Math.PI * 2);       // 0~1，决定它排在心形的哪一段
-        const startAt = phi * 0.55;                 // 前 55% 的时间依次出发
-        const local = clamp01((u - startAt) / 0.4);  // 最后 5% 留作心形停留，让人看清
-        const e = easeInOutSine(local);
 
-        out.lerpVectors(_burstPoint, _heart, e);
-        // 飞过去的时候往外鼓一点，是飘带而不是直线
-        const bulge = Math.sin(Math.PI * local);
-        out.x += bulge * Math.cos(phi * Math.PI * 2) * 1.8;
-        out.y += bulge * 1.2;
+        // 依次出发，各自再抖一点时间差，边缘才不是一条整齐的推进线
+        const startAt = phi * 0.42 + d.sway * 0.12;
+        const local = clamp01((u - startAt) / 0.46);
+        const e = easeSpring(local);                 // 甩出去、回弹、收住
+
+        // 弧线中途抬起来一点，每颗粒子抬的高度不同 → 叠成有厚度的飘带
+        arcControl(_burstPoint, _heart, _ctrl);
+        _ctrl.y += d.arcLift;
+        bezier(out, _burstPoint, _ctrl, _heart, e);
+
+        // 侧向扭劲：飞行中段在弧线两侧各偏一点，走出轻微的 S 形
+        if (local > 0 && local < 1) {
+            const bow = Math.sin(Math.PI * local);
+            const dx = _heart.x - _burstPoint.x;
+            const dz = _heart.z - _burstPoint.z;
+            const len = Math.hypot(dx, dz) || 1;
+            const k = bow * d.swirl;
+            out.x += (-dz / len) * k;
+            out.z += (dx / len) * k;
+            // 一边飞一边轻摆，靠近心形时收干净，落位才不抖
+            const wobble = bow * (1 - local);
+            out.x += Math.cos(d.phase + local * 5.2) * wobble * 0.55;
+            out.y += Math.sin(d.phase + local * 4.4) * wobble * 0.45;
+        }
         return out;
     }
 
-    // 4) 爱心炸开、摊平：向外撒开并落下去，是"炸"不是"平移"
+    // 4) 成形后停一拍：整颗心缓缓转过一点角度、轻轻跳两下，星尘跟着游丝一样抖
+    if (t <= PHASES.heartHold[1]) {
+        const u = clamp01((t - PHASES.heartHold[0]) / CONFIG.intro.heartHold);
+        // 两次心跳，幅度递减
+        const beat = (1 - u) * Math.abs(Math.sin(u * Math.PI * 3));
+        const pulse = 1 + beat * 0.1;
+        // 极缓的偏转，让这颗心看着是立体的、在呼吸，而不是一张贴上去的图
+        const turn = Math.sin(time * 0.85) * 0.1;
+        const cos = Math.cos(turn);
+        const sin = Math.sin(turn);
+
+        out.set(
+            _heart.x * pulse * cos - _heart.z * pulse * sin,
+            HEART_Y + (_heart.y - HEART_Y) * pulse,
+            _heart.x * pulse * sin + _heart.z * pulse * cos
+        );
+        out.x += Math.sin(time * 3.4 + d.heartT * 6) * 0.07;
+        out.y += Math.cos(time * 2.9 + d.heartT * 5) * 0.07;
+        return out;
+    }
+
+    // 5) 爱心炸开、摊平：向外撒开并落下去，是"炸"不是"平移"
     if (t <= PHASES.heartBurst[1]) {
         const u = clamp01((t - PHASES.heartBurst[0]) / CONFIG.intro.heartBurst);
         const e = easeOutCubic(u);
