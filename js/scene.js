@@ -32,7 +32,6 @@ export function initScene() {
 
     camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
     camera.position.set(0, 2, CONFIG.camera.z);
-    applyFraming();
 
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -48,6 +47,10 @@ export function initScene() {
     setupLights();
     setupControls();
     setupPostProcessing();
+
+    // 等 controls 就位再取一次景，否则 target 会被 setupControls 覆盖掉
+    framingNarrow = null;
+    applyFraming();
 
     window.addEventListener('resize', onResize);
 }
@@ -105,20 +108,44 @@ function framingDistance() {
 }
 
 let framingNarrow = null;
+let framedDistance = null;
 
 function applyFraming() {
-    const narrow = window.innerWidth <= 720;
-    if (framingNarrow === narrow) return;
-    framingNarrow = narrow;
+    // 布局还没成形时（innerHeight 很小）算出来的距离是错的，先跳过
+    if (window.innerHeight < 120) return;
 
-    if (narrow) {
-        // 视线压到树的中段（y≈3.2）：滑到 6 会让树被顶到画面上半，树根埋进底部按钮里
-        camera.position.set(0, 3.2, framingDistance());
-        if (controls) controls.target.set(0, 3.2, 0);
-    } else {
-        camera.position.set(0, 2, CONFIG.camera.z);
-        if (controls) controls.target.set(0, 2, 0);
+    const narrow = window.innerWidth <= 720;
+
+    if (framingNarrow !== narrow) {
+        framingNarrow = narrow;
+        if (narrow) setNarrowFraming();
+        else setWideFraming();
+        return;
     }
+
+    if (!narrow) return;
+
+    // 同一个档位里宽高比变了（手机地址栏收放、转屏）也要跟着重算；
+    // 但只在用户没有自己缩放过的时候，否则会把他的视角抢回来。
+    if (controls && framedDistance !== null) {
+        const current = camera.position.distanceTo(controls.target);
+        if (Math.abs(current - framedDistance) > framedDistance * 0.25) return;
+    }
+    setNarrowFraming();
+}
+
+function setNarrowFraming() {
+    const distance = framingDistance();
+    // 视线压到树的中段（y≈3.2）：滑到 6 会让树被顶到画面上半，树根埋进底部按钮里
+    camera.position.set(0, 3.2, distance);
+    if (controls) controls.target.set(0, 3.2, 0);
+    framedDistance = distance;
+}
+
+function setWideFraming() {
+    camera.position.set(0, 2, CONFIG.camera.z);
+    if (controls) controls.target.set(0, 2, 0);
+    framedDistance = null;
 }
 
 /**
@@ -158,10 +185,16 @@ function setupPostProcessing() {
     composer.addPass(bloomPass);
 }
 
+let resizeTimer = 0;
+
 function onResize() {
     camera.aspect = window.innerWidth / window.innerHeight;
-    applyFraming();
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
     composer.setSize(window.innerWidth, window.innerHeight);
+
+    // 手机上地址栏收放会连着抛好几次 resize，中间那几次尺寸是过渡值，
+    // 等它安静下来再取景，免得把相机锁在一个错的宽高比上
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(applyFraming, 260);
 }
