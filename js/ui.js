@@ -157,6 +157,8 @@ let letterStarted = false;
  *
  * 把每行文字拆成一个个 span，再统一加上 is-in 类，靠 CSS 的 transition-delay
  * 错峰 —— 比用 JS 定时器逐个改样式省事，也不会在掉帧时错位。
+ * 节奏是"先整行标题，再一句一句往下写"，每个字之间拉开 0.05~0.07 秒，
+ * 慢到肉眼能看清是一笔一笔写出来的，而不是整块同时亮起。
  */
 export function startLetter() {
     if (letterStarted) return;
@@ -168,19 +170,47 @@ export function startLetter() {
 
     document.body.classList.add('letter-in');
 
-    const targets = [title, note].filter(Boolean);
-    targets.forEach(splitIntoChars);
+    [title, note].forEach(splitIntoChars);
 
-    const chars = Array.from(document.querySelectorAll('.reveal-char'));
-    chars.forEach((el, i) => {
-        el.style.transitionDelay = `${Math.min(i * 0.03, 2.6).toFixed(3)}s`;
+    // 关键一步：先把拆好的字按 opacity:0 渲染一帧，再挂 is-in。
+    // 如果在同一个任务里拆字 + 加类，浏览器还没算过初始样式，没有「起始值」，
+    // transition 就不会跑 —— 结果是所有字「啪」地同时出现，等于没有逐字浮现。
+    void note.offsetWidth;
+
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => applyReveal(title, note));
+    });
+}
+
+/** 给每个字排出上场时间，然后统一点亮 */
+function applyReveal(title, note) {
+    const titleChars = Array.from(title.querySelectorAll('.reveal-char'));
+    const noteChars = Array.from(note.querySelectorAll('.reveal-char'));
+
+    // 标题先来，一个字 0.075 秒
+    const TITLE_START = 0.2;
+    const TITLE_STEP = 0.075;
+    titleChars.forEach((el, i) => {
+        el.style.transitionDelay = `${(TITLE_START + i * TITLE_STEP).toFixed(3)}s`;
         el.classList.add('is-in');
     });
 
+    // 信紧跟其后，一个字 0.055 秒，标点稍微快一点，读起来有呼吸
+    const noteStart = TITLE_START + titleChars.length * TITLE_STEP + 0.35;
+    let t = noteStart;
+    noteChars.forEach((el) => {
+        el.style.transitionDelay = `${t.toFixed(3)}s`;
+        el.classList.add('is-in');
+        t += /[，。！、：；,.!?]/.test(el.textContent) ? 0.03 : 0.058;
+    });
+
+    const all = titleChars.concat(noteChars);
+
     // 字全部亮完之后解除 will-change，别一直占着合成层
-    setTimeout(() => chars.forEach((el) => { el.style.willChange = 'auto'; }), 5200);
+    setTimeout(() => all.forEach((el) => { el.style.willChange = 'auto'; }), (t + 1.4) * 1000);
 }
 
+/** 中文一个字一个 span；英文单词整块一个 span，免得被拆到两行 */
 function splitIntoChars(root) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const textNodes = [];
@@ -191,16 +221,31 @@ function splitIntoChars(root) {
         if (!text || !text.trim()) return;
 
         const frag = document.createDocumentFragment();
-        for (const ch of text) {
-            if (ch === ' ') {
+        const push = (str) => {
+            if (!str) return;
+            if (/^\s+$/.test(str)) {
                 frag.appendChild(document.createTextNode(' '));
-                continue;
+                return;
             }
             const span = document.createElement('span');
             span.className = 'reveal-char';
-            span.textContent = ch;
+            span.textContent = str;
             frag.appendChild(span);
+        };
+
+        // 把连续的拉丁字母/数字当成一个整体（Merry、Christmas、2026）
+        let buf = '';
+        for (const ch of text) {
+            if (/[A-Za-z0-9'’]/.test(ch)) {
+                buf += ch;
+            } else {
+                push(buf);
+                buf = '';
+                push(ch);
+            }
         }
+        push(buf);
+
         node.parentNode.replaceChild(frag, node);
     });
 }

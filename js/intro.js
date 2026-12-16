@@ -1,5 +1,8 @@
 /**
- * 开场长镜头：礼盒浮现 → 掀盖透光 → 蓄光 → 喷发 → 螺旋上升 → 收束成树 → 点亮树顶。
+ * 开场长镜头：
+ *   礼盒浮现 → 掀盖透光 → 蓄光 → 向上喷发＋爆闪 →
+ *   星尘像飘带一样弯成一颗爱心 → 爱心炸开、摊平 → 落成树底的粉色银河星盘 →
+ *   以星盘为底螺旋向上、收成树形 → 点亮树顶。
  *
  * 这里只负责三件事：
  *   1. 用一条全局时间轴推进整段动画；
@@ -18,11 +21,20 @@ import { createGlowTexture } from './utils.js';
 const BOX_Y = -2.6;
 const BOX_CENTER = new THREE.Vector3(0, BOX_Y + 0.3, 0);
 
+/** 爱心的中心高度与大小 */
+const HEART_Y = 4.2;
+const HEART_SCALE = 0.4;
+
+/** 星盘躺平的高度，比 galaxy.js 那层光稍微高一点，粒子落地时才不会被它盖住 */
+const GALAXY_Y = CONFIG.galaxy.y + 0.7;
+
 /** 螺旋收口的高度：树顶稍下方，之后由收束阶段撒成树冠 */
 const APEX_Y = 11.2;
 
 /** 礼盒整体放大一点，才能在一整屏里当主角 */
-const BOX_SCALE = 2.2;
+const BOX_SCALE = 3.6;
+
+const DECOR_TYPES = new Set(['GIFT', 'APPLE', 'BOW', 'COOKIE', 'BEARD']);
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const easeOutCubic = (u) => 1 - Math.pow(1 - u, 3);
@@ -41,6 +53,7 @@ let innerGlow = null;
 let burstGlow = null;
 let innerLight = null;
 let starMesh = null;
+let heartGlow = null;
 let onFinish = null;
 let finished = false;
 let started = false;
@@ -49,6 +62,8 @@ const paths = new WeakMap();
 const _v = new THREE.Vector3();
 const _burstPoint = new THREE.Vector3();
 const _helixEnd = new THREE.Vector3();
+const _heart = new THREE.Vector3();
+const _disc = new THREE.Vector3();
 
 function buildSchedule() {
     const T = CONFIG.intro;
@@ -63,6 +78,9 @@ function buildSchedule() {
     PHASES.open = step(T.open);
     PHASES.charge = step(T.charge);
     PHASES.burst = step(T.burst);
+    PHASES.ribbon = step(T.ribbon);
+    PHASES.heartBurst = step(T.heartBurst);
+    PHASES.galaxy = step(T.galaxy);
     PHASES.spiral = step(T.spiral);
     PHASES.converge = step(T.converge);
     PHASES.star = step(T.star);
@@ -107,15 +125,29 @@ function pathFor(p) {
     const data = {
         boxOff,
         dir,
-        burstLen: 2.0 + rnd() * 3.4,
-        spin: 1.1 + rnd() * 1.2,          // 螺旋圈数
-        radiusMid: 5.2 + rnd() * 1.6,     // 旋臂中段鼓出的半径
-        radiusEnd: 0.7 + rnd() * 0.9,     // 树顶附近收成细腰
-        apexY: APEX_Y - rnd() * 1.6,      // 各自的到达高度，错开一点才不会挤成一圈
+        burstLen: 1.9 + rnd() * 3.2,
+        // 爱心：沿心形曲线排一圈，厚薄和前后错开一点，才有"飘带"的体积感
+        heartT: rnd() * Math.PI * 2,
+        heartThick: 0.78 + rnd() * 0.24,
+        heartZ: (rnd() - 0.5) * 0.7,
+        // 星盘：和 galaxy.js 一样分三条旋臂，粒子落点就能和那层光对上
+        discR: 3.5 + Math.pow(rnd(), 0.65) * CONFIG.galaxy.radius,
+        discArm: Math.floor(rnd() * 3),
+        discSpin: 0.5 + rnd() * 0.7,       // 摊平过程中的自转圈数
+        discJitter: (rnd() - 0.5) * 0.5,   // 星盘有厚度，不是一张纸
+        // 螺旋：上升圈数、树顶附近收成细腰、各自的到达高度
+        spin: 1.3 + rnd() * 1.3,
+        radiusEnd: 0.7 + rnd() * 0.9,
+        apexY: APEX_Y - rnd() * 1.6,
+        // 螺旋阶段的出发先后：让粒子分布在整个锥面上，
+        // 而不是同一时刻挤成一根细细的圆环往上滑
+        spread: rnd(),
         // 负延迟：这颗粒子比时间轴慢一拍。几千颗粒子错峰排开，
-        // 任何一瞬间都有一整段弧线在空中，才看得出"螺旋光带"而不是一道环。
+        // 任何一瞬间都有一整段弧线在空中，才看得出"光带"而不是一道环。
         delay: -rnd() * CONFIG.intro.trail,
     };
+    data.discAngle =
+        (data.discArm / 3) * Math.PI * 2 + data.discR * 0.26 + (rnd() - 0.5) * 0.6;
 
     paths.set(p, data);
     return data;
@@ -134,12 +166,28 @@ export function initIntro({ star, onDone }) {
     boxGroup = createGiftBox();
     mainGroup.add(boxGroup);
 
+    // 爱心炸开时的一下爆闪，位置就在心的中心
+    heartGlow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+            map: createGlowTexture(),
+            color: 0xffb8dc,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+        })
+    );
+    heartGlow.position.set(0, HEART_Y, 0);
+    heartGlow.scale.setScalar(1);
+    heartGlow.visible = false;
+    mainGroup.add(heartGlow);
+
     STATE.introPlaying = true;
 }
 
 /** 真正开演。initIntro 只是把礼盒摆好，等首次引导关掉再从这里拨动时间轴 */
 export function startIntro() {
-    if (finished) return;
+    if (finished || started) return;
     started = true;
     time = 0;
 }
@@ -153,10 +201,12 @@ export function introTime() {
     return time;
 }
 
-/** 树底星盘、背景光晕按这个进度淡入，避免开场就抢戏 */
+/** 树底星盘、背景光晕按这个进度淡入：从爱心炸开那一刻开始，跟着粒子一起落成星盘 */
 export function revealProgress() {
-    if (!PHASES.converge) return 1;
-    return clamp01((time - PHASES.converge[0]) / (PHASES.converge[1] - PHASES.converge[0] + 0.8));
+    if (!PHASES.galaxy) return 1;
+    const start = PHASES.heartBurst[0] + 0.25;
+    const span = PHASES.galaxy[1] - start + 1.2;
+    return clamp01((time - start) / span);
 }
 
 /** 跳过：直接把时间推到片尾，下一次 update 收尾 */
@@ -165,10 +215,40 @@ export function skipIntro() {
     time = PHASES.total - 0.02;
 }
 
+/** 心形曲线上的一点（经典心形参数方程），乘以厚度系数做成有宽度的飘带 */
+function heartPoint(d, out) {
+    const t = d.heartT;
+    const hx = 16 * Math.pow(Math.sin(t), 3);
+    const hy =
+        13 * Math.cos(t) -
+        5 * Math.cos(2 * t) -
+        2 * Math.cos(3 * t) -
+        Math.cos(4 * t);
+    out.set(
+        hx * HEART_SCALE * d.heartThick,
+        HEART_Y + hy * HEART_SCALE * d.heartThick,
+        d.heartZ
+    );
+    return out;
+}
+
+/**
+ * 每颗粒子的当地时间。
+ *
+ * 喷发阶段需要粒子之间错开一拍（不然所有粒子同时在同一高度，看着是一道扁环），
+ * 但到了画心、落星盘，这种错峰会让画面糊成一团 —— 爱心还没成形，
+ * 跑得快的粒子已经在下面铺星盘了。所以错峰只在喷发时生效，
+ * 喷完之后压缩到原来的 15%，大家基本同步。
+ */
+function localTime(d) {
+    const compress = clamp01((time - PHASES.burst[0]) / Math.max(0.2, CONFIG.intro.burst));
+    return time - d.delay * (1 - 0.85 * compress);
+}
+
 /** 给 particle.js 用：这颗粒子此刻的位置。 */
 export function introTarget(p, out) {
     const d = pathFor(p);
-    const t = time - d.delay;
+    const t = localTime(d);
 
     // 1) 盒内蓄光：先待在盒子里，蓄光阶段向中心收一点
     if (t <= PHASES.charge[1]) {
@@ -186,39 +266,81 @@ export function introTarget(p, out) {
         return out;
     }
 
-    // 喷发终点，接下来的螺旋从这里接着走
+    // 喷发终点：爱心从这里被"画"出来
     _burstPoint.copy(BOX_CENTER).addScaledVector(d.dir, d.burstLen);
     _burstPoint.y += 1.2;
 
-    const rB = Math.hypot(_burstPoint.x, _burstPoint.z) || 0.001;
-    const aB = Math.atan2(_burstPoint.z, _burstPoint.x);
+    heartPoint(d, _heart);
 
-    // 3) 螺旋：从中段鼓出的旋臂一路收紧到树顶细腰，像一股上升的光带
+    // 3) 飘带成心：按心形曲线的先后依次飞过去，看起来像一支发光的笔在画心
+    if (t <= PHASES.ribbon[1]) {
+        const u = clamp01((t - PHASES.ribbon[0]) / CONFIG.intro.ribbon);
+        const phi = d.heartT / (Math.PI * 2);       // 0~1，决定它排在心形的哪一段
+        const startAt = phi * 0.55;                 // 前 55% 的时间依次出发
+        const local = clamp01((u - startAt) / 0.4);  // 最后 5% 留作心形停留，让人看清
+        const e = easeInOutSine(local);
+
+        out.lerpVectors(_burstPoint, _heart, e);
+        // 飞过去的时候往外鼓一点，是飘带而不是直线
+        const bulge = Math.sin(Math.PI * local);
+        out.x += bulge * Math.cos(phi * Math.PI * 2) * 1.8;
+        out.y += bulge * 1.2;
+        return out;
+    }
+
+    // 4) 爱心炸开、摊平：向外撒开并落下去，是"炸"不是"平移"
+    if (t <= PHASES.heartBurst[1]) {
+        const u = clamp01((t - PHASES.heartBurst[0]) / CONFIG.intro.heartBurst);
+        const e = easeOutCubic(u);
+        _disc.set(
+            Math.cos(d.discAngle) * d.discR,
+            GALAXY_Y + d.discJitter,
+            Math.sin(d.discAngle) * d.discR
+        );
+
+        out.lerpVectors(_heart, _disc, e);
+        // 先微微扬起再落下去，炸开的弧线才不是一条直落
+        out.y += Math.sin(Math.PI * u) * 1.8;
+        out.x += Math.sin(Math.PI * u) * Math.cos(d.discAngle) * 1.2;
+        out.z += Math.sin(Math.PI * u) * Math.sin(d.discAngle) * 1.2;
+        return out;
+    }
+
+    // 5) 星盘：躺平在树底，慢慢积成粉色银河
+    if (t <= PHASES.galaxy[1]) {
+        out.set(
+            Math.cos(d.discAngle) * d.discR,
+            GALAXY_Y + d.discJitter,
+            Math.sin(d.discAngle) * d.discR
+        );
+        return out;
+    }
+
+    // 6) 螺旋向上：整片星盘从外圈往里收，一边收紧一边升起，长成树的轮廓
     if (t <= PHASES.spiral[1]) {
         const u = clamp01((t - PHASES.spiral[0]) / CONFIG.intro.spiral);
-        const angle = aB + d.spin * Math.PI * 2 * u;
+        // 各自晚一点出发，整段螺旋才会同时有很多圈在转，像一条盘上去的光带
+        const up = clamp01((u - d.spread * 0.42) / 0.58);
+        const angle = d.discAngle + d.spin * Math.PI * 2 * up;
 
-        const bulge = easeOutCubic(clamp01(u / 0.42));
-        const squeeze = easeInOutSine(clamp01((u - 0.42) / 0.58));
-        const radius = THREE.MathUtils.lerp(
-            THREE.MathUtils.lerp(rB, d.radiusMid, bulge),
-            d.radiusEnd,
-            squeeze
-        );
+        // 半径和高度一起平滑地收紧，才是一圈圈绕上去的锥形；
+        // 高度若用 easeOut 会先蹿上去、半径还摊在外面，看着像一个悬空的大圆盘。
+        const radius = THREE.MathUtils.lerp(d.discR * 0.92, d.radiusEnd, up) +
+            Math.sin(Math.PI * up) * 0.6;
 
         out.set(
             Math.cos(angle) * radius,
-            THREE.MathUtils.lerp(_burstPoint.y, d.apexY, easeOutCubic(u)),
+            THREE.MathUtils.lerp(GALAXY_Y, d.apexY, easeInOutSine(up)),
             Math.sin(angle) * radius
         );
         return out;
     }
 
     // 螺旋终点（u = 1 时的解析解），收束阶段从这里出发
-    const angleEnd = aB + d.spin * Math.PI * 2;
+    const angleEnd = d.discAngle + d.spin * Math.PI * 2;
     _helixEnd.set(Math.cos(angleEnd) * d.radiusEnd, d.apexY, Math.sin(angleEnd) * d.radiusEnd);
 
-    // 4) 收束：绕轴转着撒开，从上往下落到各自的位置
+    // 7) 收束：绕轴转着撒开，从上往下落到各自的位置
     if (t <= PHASES.converge[1]) {
         const u = clamp01((t - PHASES.converge[0]) / CONFIG.intro.converge);
         const e = easeOutCubic(u);
@@ -238,7 +360,7 @@ export function introTarget(p, out) {
         return out;
     }
 
-    // 5) 归位
+    // 8) 归位
     out.copy(p.posTree);
     return out;
 }
@@ -246,12 +368,31 @@ export function introTarget(p, out) {
 /** 开场期间粒子的缩放：盒内是微光，喷发后逐渐长回原尺寸。 */
 export function introScale(p) {
     const d = pathFor(p);
-    const t = time - d.delay;
+    const t = localTime(d);
     const base = p.baseScale;
 
-    if (t <= PHASES.charge[1]) return base * 0.35;
-    if (t <= PHASES.burst[1]) return base * (0.35 + 0.6 * easeOutCubic(clamp01((t - PHASES.burst[0]) / CONFIG.intro.burst)));
-    return base;
+    // 装饰物（礼盒、苹果、蝴蝶结…）在开场里先当普通星尘用，
+    // 等树成形的那一刻才长回真实大小 —— 否则一大坨果子会糊住整段分镜。
+    const isDecor = DECOR_TYPES.has(p.type);
+
+    let s;
+    if (t <= PHASES.charge[1]) s = base * 0.32;
+    else if (t <= PHASES.burst[1]) s = base * (0.32 + 0.62 * easeOutCubic(clamp01((t - PHASES.burst[0]) / CONFIG.intro.burst)));
+    else s = base;
+
+    if (isDecor) {
+        const grow = clamp01((t - PHASES.converge[0]) / Math.max(0.6, CONFIG.intro.converge * 0.85));
+        s *= 0.16 + 0.84 * easeOutCubic(grow);
+    }
+
+    // 照片相框是很大一片平面，开场里先收成一点光，
+    // 等树快成形了再长出来，不然会像一堆白纸飘在星尘里。
+    if (p.type === 'PHOTO') {
+        const g = clamp01((t - (PHASES.converge[0] + CONFIG.intro.converge * 0.55)) / 0.9);
+        s *= 0.02 + 0.98 * easeOutCubic(g);
+    }
+
+    return s;
 }
 
 export function updateIntro(dt) {
@@ -260,6 +401,7 @@ export function updateIntro(dt) {
     time += dt;
 
     animateBox();
+    animateHeartGlow();
     animateStar();
 
     if (time >= PHASES.total) finish();
@@ -271,6 +413,7 @@ function finish() {
     STATE.mode = 'TREE';
 
     if (boxGroup) boxGroup.visible = false;
+    if (heartGlow) heartGlow.visible = false;
     if (starMesh) {
         starMesh.visible = true;
         starMesh.scale.setScalar(1);
@@ -422,6 +565,27 @@ function animateBox() {
         if (innerLight) innerLight.intensity *= 1 - k;
         if (k >= 1) boxGroup.visible = false;
     }
+}
+
+/** 爱心炸开的一瞬间：中心闪一下，然后向外铺成星盘 */
+function animateHeartGlow() {
+    if (!heartGlow) return;
+
+    const from = PHASES.heartBurst[0];
+    if (time < from) {
+        heartGlow.visible = false;
+        return;
+    }
+
+    const u = clamp01((time - from) / 0.42);
+    if (u >= 1) {
+        heartGlow.visible = false;
+        return;
+    }
+
+    heartGlow.visible = true;
+    heartGlow.material.opacity = Math.pow(1 - u, 1.5) * 0.75;
+    heartGlow.scale.setScalar(1.6 + u * 9);
 }
 
 function animateStar() {

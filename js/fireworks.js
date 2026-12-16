@@ -9,7 +9,7 @@ import { scene, clock } from './scene.js';
 import { createGlowTexture } from './utils.js';
 
 const SHELLS = 4;
-const SHELL_POINTS = 48;
+const SHELL_POINTS = 120;
 const TOTAL = SHELLS * SHELL_POINTS;
 
 const PALETTE = [
@@ -73,7 +73,7 @@ export function createBackdrop() {
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
     const material = new THREE.PointsMaterial({
-        size: 2.2,
+        size: 1.5,
         map: tex,
         vertexColors: true,
         transparent: true,
@@ -130,7 +130,8 @@ export function updateBackdrop(dt) {
         for (let i = 0; i < SHELL_POINTS; i++) {
             const a = (i / SHELL_POINTS) * Math.PI * 2 + s;
             const tilt = Math.sin(i * 2.399) * 0.5;
-            const rr = spread * (0.72 + ((i * 37) % 11) / 28);
+            // 半径各自散开一点，否则 120 个点会排成一个整整齐齐的圆环
+            const rr = spread * (0.45 + ((i * 37) % 19) / 22 + Math.sin(i * 1.7) * 0.08);
 
             positions[(base + i) * 3] = shell.origin.x + Math.cos(a) * rr;
             positions[(base + i) * 3 + 1] = shell.origin.y + Math.sin(a) * rr * 0.72 + tilt * 2 - u * 1.2;
