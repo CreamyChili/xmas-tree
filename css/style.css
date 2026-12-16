@@ -231,17 +231,36 @@ input[type='file'] {
 
 /* ============ 小屏适配 ============ */
 @media (max-width: 720px) {
-    .controls-wrapper {
-        top: auto;
-        bottom: 20px;
-        right: 20px;
-        left: 20px;
-        align-items: stretch;
+    #ui-layer {
+        padding-top: 22px;
     }
 
-    .btn-group { justify-content: stretch; }
-    .upload-btn { flex: 1; }
-    .hint-text { text-align: center; }
+    h1 {
+        letter-spacing: 3px;
+    }
+
+    .controls-wrapper {
+        top: auto;
+        bottom: 12px;
+        right: 12px;
+        left: 12px;
+        align-items: stretch;
+        gap: 6px;
+    }
+
+    .btn-group { gap: 6px; justify-content: stretch; }
+
+    /* 手机上按钮压扁，给正文留出空间 */
+    .upload-btn {
+        flex: 1;
+        min-width: 0;
+        padding: 8px 6px;
+        font-size: 9px;
+        letter-spacing: 1px;
+    }
+
+    /* 手机上既没有键盘也用不上拖拽提示，藏掉省地方 */
+    .hint-text { display: none; }
 
     #webcam-wrapper {
         width: 140px;
@@ -364,4 +383,46 @@ input[type='file'] {
 #love-note{position:fixed;right:5vw;top:50%;transform:translateY(-50%);max-width:300px;color:#ffd9e6;
 font-family:'Cinzel','Noto Serif SC',serif;line-height:2;font-size:15px;text-shadow:0 0 12px #ff6fa8;z-index:5;pointer-events:none}
 #love-note b{display:block;font-size:20px;color:#f2c46d;margin-bottom:8px}
-@media(max-width:700px){#love-note{position:fixed;top:auto;bottom:4vh;right:5vw;left:5vw;max-width:none;transform:none;font-size:13px;line-height:1.7}}
+/*
+ * 手机上正文原本钉在底部 4vh，正好落在按钮组下面被压住。
+ * 底部按钮组约占 84px，正文改为浮在它上方，并垫一层暗色卡片保证压着树也看得清。
+ */
+@media (max-width: 720px) {
+    #love-note {
+        position: fixed;
+        top: auto;
+        bottom: 92px;
+        left: 14px;
+        right: 14px;
+        max-width: none;
+        transform: none;
+        padding: 10px 12px;
+        box-sizing: border-box;
+        font-size: 12px;
+        line-height: 1.55;
+        text-align: center;
+        background: rgba(12, 4, 14, 0.45);
+        border: 1px solid rgba(242, 196, 109, 0.2);
+        border-radius: 10px;
+        -webkit-backdrop-filter: blur(4px);
+        backdrop-filter: blur(4px);
+        text-shadow: 0 0 10px rgba(255, 111, 168, 0.75);
+    }
+
+    #love-note b {
+        font-size: 15px;
+        margin-bottom: 4px;
+    }
+}
+
+/* 矮屏（横屏手机）再收一档，别把正文顶到标题上 */
+@media (max-width: 720px) and (max-height: 560px) {
+    #love-note {
+        bottom: 84px;
+        font-size: 11px;
+        line-height: 1.5;
+        padding: 8px 10px;
+    }
+
+    #love-note b { font-size: 13px; margin-bottom: 2px; }
+}
