@@ -478,14 +478,14 @@ h1,
 .reveal-char {
     display: inline-block;
     opacity: 0;
-    transform: translateY(8px) scale(0.96);
-    filter: blur(6px);
+    transform: translateY(14px) scale(0.9);
+    filter: blur(10px);
     will-change: opacity, transform, filter;
     transition:
-        opacity 0.85s cubic-bezier(0.22, 0.61, 0.36, 1),
-        transform 0.85s cubic-bezier(0.22, 0.61, 0.36, 1),
-        filter 0.85s cubic-bezier(0.22, 0.61, 0.36, 1),
-        text-shadow 0.85s ease;
+        opacity 1.05s cubic-bezier(0.22, 0.61, 0.36, 1),
+        transform 1.05s cubic-bezier(0.22, 0.61, 0.36, 1),
+        filter 1.05s cubic-bezier(0.22, 0.61, 0.36, 1),
+        text-shadow 1.05s ease;
 }
 
 /*
