@@ -391,8 +391,8 @@ input[type='file'] {
 }
 
 /*
- * 留言放右上角：桌面端的按钮组就占着右上，所以从按钮下方 148px 起排；
- * 右对齐，让整块文字贴着右侧的天空，不压到中间的树。
+ * 留言放右上角：桌面端的按钮组就占着右上，所以从按钮下方排起。
+ * 左对齐，整块文字贴着右侧天空，不压到中间的树。
  */
 #love-note {
     position: fixed;
@@ -400,7 +400,7 @@ input[type='file'] {
     right: 3vw;
     max-width: 300px;
     transform: none;
-    text-align: right;
+    text-align: left;
     color: #ffd9e6;
     font-family: 'Cinzel', 'Noto Serif SC', serif;
     line-height: 2;
@@ -420,28 +420,29 @@ input[type='file'] {
 /*
  * 手机上按钮移到了屏幕底部，右上角腾了出来，但画面窄、树几乎顶满宽度，
  * 所以这里收紧字号和宽度贴角落，配合 scene.js 里窄屏拉远的下移取景。
+ * 手机版不垫底框，让字直接浮在夜空里。
  */
 @media (max-width: 720px) {
     #love-note {
-        top: 68px;
-        right: 10px;
+        top: 64px;
+        right: 8px;
         left: auto;
-        width: 46vw;
-        max-width: 210px;
-        padding: 8px 10px;
+        width: 40vw;
+        max-width: 196px;
+        padding: 0;
         box-sizing: border-box;
-        font-size: 10.5px;
-        line-height: 1.5;
+        font-size: 10px;
+        line-height: 1.55;
         text-align: left;
-        background: rgba(12, 4, 14, 0.38);
-        border: 1px solid rgba(242, 196, 109, 0.18);
-        border-radius: 8px;
-        -webkit-backdrop-filter: blur(3px);
-        backdrop-filter: blur(3px);
+        background: none;
+        border: 0;
+        border-radius: 0;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
     }
 
     #love-note b {
-        font-size: 12.5px;
+        font-size: 12px;
         margin-bottom: 3px;
     }
 }
@@ -452,8 +453,65 @@ input[type='file'] {
         top: 54px;
         font-size: 9.5px;
         line-height: 1.45;
-        padding: 6px 8px;
+        padding: 0;
     }
 
     #love-note b { font-size: 11.5px; margin-bottom: 2px; }
+}
+
+/* ============ 信件逐字浮现 ============ */
+/*
+ * 开场期间标题和整封信先不出现：树顶点亮那一刻才轮到它们，
+ * 否则礼盒还在掀盖，画面右上角已经站着一整封信，节奏就散了。
+ */
+body:not(.letter-in) h1,
+body:not(.letter-in) #love-note {
+    opacity: 0;
+}
+
+h1,
+#love-note {
+    transition: opacity 0.6s ease;
+}
+
+/* 拆成单字后先藏起来，树顶点亮后再统一加 .is-in，靠 transition-delay 错峰 */
+.reveal-char {
+    display: inline-block;
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+    filter: blur(6px);
+    will-change: opacity, transform, filter;
+    transition:
+        opacity 0.85s cubic-bezier(0.22, 0.61, 0.36, 1),
+        transform 0.85s cubic-bezier(0.22, 0.61, 0.36, 1),
+        filter 0.85s cubic-bezier(0.22, 0.61, 0.36, 1),
+        text-shadow 0.85s ease;
+}
+
+/*
+ * 标题原本是整个 h1 用渐变「浇」在字上（background-clip: text）。
+ * 一旦把字拆成 span，渐变还留在 h1 上，子 span 就成了透明字，
+ * 屏幕上只剩一团发光阴影 —— 所以每个字自己把渐变接过来。
+ */
+h1 .reveal-char {
+    background-image: inherit;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.reveal-char.is-in {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+    text-shadow: 0 0 18px rgba(255, 154, 200, 0.9), 0 0 34px rgba(242, 196, 109, 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .reveal-char {
+        opacity: 1;
+        transform: none;
+        filter: none;
+        transition: none;
+    }
 }
