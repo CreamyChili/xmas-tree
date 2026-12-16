@@ -1,59 +1,84 @@
 /**
- * 树身：装饰物（方块 / 球 / 拐杖糖）、顶端的星星、悬浮金尘。
+ * 树身：星尘粒子 + 节日小装饰（迷你礼盒 / 小苹果 / 蝴蝶结 / 曲奇 / 白胡子）+ 树顶星芒。
  *
- * 装饰物和金尘全部走 InstancedMesh：同一种「几何体 + 材质」的组合只提交一次
- * draw call。合起来 3500 个粒子从 3500 次 draw call 降到 6 次，
- * 这是中低端设备能跑满帧的关键。
+ * 所有装饰走 InstancedMesh：同一种「几何体 + 材质」只提交一次 draw call。
+ * 单颗都做得很小（星尘 0.16~0.34），靠数量堆出细碎、柔和、有景深的星尘感，
+ * 而不是几块大颗粒拼在一起。
  */
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { mainGroup, camera, clock } from './scene.js';
 import { Particle, particleSystem, registerInstancedMesh } from './particle.js';
-import { createCaneTexture } from './utils.js';
+import { createGlowTexture } from './utils.js';
 
 let star = null;
+let starGlow = null;
 
 export function createTree() {
-    const caneCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, -0.5, 0),
-        new THREE.Vector3(0, 0.3, 0),
-        new THREE.Vector3(0.1, 0.5, 0),
-        new THREE.Vector3(0.3, 0.4, 0),
-    ]);
-
     const geo = {
-        sphere: new THREE.SphereGeometry(0.5, 32, 32),
-        box: new THREE.BoxGeometry(0.55, 0.55, 0.55),
-        cane: new THREE.TubeGeometry(caneCurve, 16, 0.08, 8, false),
+        spark: new THREE.SphereGeometry(0.5, 10, 8),
+        gem: new THREE.IcosahedronGeometry(0.5, 0),
+        gift: new THREE.BoxGeometry(0.52, 0.52, 0.52),
+        apple: new THREE.SphereGeometry(0.45, 14, 12),
+        bow: new THREE.TorusGeometry(0.3, 0.085, 6, 16, Math.PI * 1.6),
+        cookie: new THREE.CylinderGeometry(0.32, 0.32, 0.1, 14),
+        beard: new THREE.SphereGeometry(0.4, 10, 8),
     };
 
     const mat = {
+        pink: new THREE.MeshStandardMaterial({
+            color: CONFIG.colors.pinkDream,
+            emissive: 0xff4f9e, emissiveIntensity: 1.15,
+            metalness: 0.15, roughness: 0.55,
+        }),
         gold: new THREE.MeshStandardMaterial({
             color: CONFIG.colors.champagneGold,
-            metalness: 1.0, roughness: 0.1,
+            metalness: 1.0, roughness: 0.12,
+            emissive: 0x8a5f16, emissiveIntensity: 0.75,
             envMapIntensity: 2.0,
-            emissive: 0x443300, emissiveIntensity: 0.3,
         }),
-        green: new THREE.MeshStandardMaterial({
-            color: CONFIG.colors.deepGreen,
-            metalness: 0.2, roughness: 0.8,
-            emissive: 0x551133, emissiveIntensity: 0.5,
+        gem: new THREE.MeshStandardMaterial({
+            color: 0xffd9ec,
+            emissive: 0xff86bd, emissiveIntensity: 1.35,
+            metalness: 0.4, roughness: 0.15,
         }),
-        red: new THREE.MeshPhysicalMaterial({
+        gift: new THREE.MeshPhysicalMaterial({
+            color: 0xd8386f,
+            emissive: 0x5c0d26, emissiveIntensity: 0.7,
+            metalness: 0.35, roughness: 0.3, clearcoat: 0.8,
+        }),
+        apple: new THREE.MeshPhysicalMaterial({
             color: CONFIG.colors.accentRed,
-            metalness: 0.3, roughness: 0.2, clearcoat: 1.0,
-            emissive: 0x330000,
+            metalness: 0.3, roughness: 0.18, clearcoat: 1.0,
+            emissive: 0x3a0010, emissiveIntensity: 0.6,
         }),
-        cane: new THREE.MeshStandardMaterial({ map: createCaneTexture(), roughness: 0.4 }),
+        bow: new THREE.MeshStandardMaterial({
+            color: CONFIG.colors.cream,
+            emissive: 0xffcfdb, emissiveIntensity: 0.5,
+            metalness: 0.25, roughness: 0.45,
+        }),
+        cookie: new THREE.MeshStandardMaterial({
+            color: 0xc98b52,
+            emissive: 0x5a2f10, emissiveIntensity: 0.4,
+            metalness: 0.2, roughness: 0.65,
+        }),
+        beard: new THREE.MeshStandardMaterial({
+            color: 0xfff7f2,
+            emissive: 0xffe6f0, emissiveIntensity: 0.55,
+            metalness: 0.1, roughness: 0.7,
+        }),
     };
 
-    // 每种装饰物的出现权重，加起来是 1
+    // 权重：星尘占大头，装饰物点缀其间；scale 是每颗的尺寸区间
     const kinds = [
-        { type: 'BOX',          geo: geo.box,    mat: mat.green, weight: 0.40 },
-        { type: 'GOLD_BOX',     geo: geo.box,    mat: mat.gold,  weight: 0.30 },
-        { type: 'GOLD_SPHERE',  geo: geo.sphere, mat: mat.gold,  weight: 0.22 },
-        { type: 'RED',          geo: geo.sphere, mat: mat.red,   weight: 0.05 },
-        { type: 'CANE',         geo: geo.cane,   mat: mat.cane,  weight: 0.03 },
+        { type: 'SPARK_PINK', geo: geo.spark, mat: mat.pink,  weight: 0.32, scale: [0.16, 0.33] },
+        { type: 'SPARK_GOLD', geo: geo.spark, mat: mat.gold,  weight: 0.24, scale: [0.15, 0.3] },
+        { type: 'GEM',        geo: geo.gem,   mat: mat.gem,   weight: 0.10, scale: [0.18, 0.34] },
+        { type: 'GIFT',       geo: geo.gift,  mat: mat.gift,  weight: 0.09, scale: [0.3, 0.5] },
+        { type: 'APPLE',      geo: geo.apple, mat: mat.apple, weight: 0.07, scale: [0.28, 0.46] },
+        { type: 'BOW',        geo: geo.bow,   mat: mat.bow,   weight: 0.06, scale: [0.3, 0.52] },
+        { type: 'COOKIE',     geo: geo.cookie,mat: mat.cookie,weight: 0.06, scale: [0.28, 0.48] },
+        { type: 'BEARD',      geo: geo.beard, mat: mat.beard, weight: 0.06, scale: [0.26, 0.44] },
     ];
 
     // InstancedMesh 的容量必须提前确定，所以先掷骰子决定每种各有几个
@@ -64,10 +89,11 @@ export function createTree() {
         if (!total) return;
 
         const instanced = makeInstancedMesh(kind.geo, kind.mat, total);
+        const [minScale, maxScale] = kind.scale;
 
         for (let i = 0; i < total; i++) {
             const holder = new THREE.Object3D();
-            holder.scale.setScalar(0.4 + Math.random() * 0.5);
+            holder.scale.setScalar(minScale + Math.random() * (maxScale - minScale));
             holder.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
             particleSystem.push(new Particle(holder, kind.type, false, { mesh: instanced, index: i }));
         }
@@ -113,7 +139,16 @@ export function updateStar() {
     star.lookAt(camera.position);
 
     // 轻微的明暗呼吸，让树顶不至于死板
-    star.material.emissiveIntensity = 1.0 + 0.35 * Math.sin(clock.elapsedTime * 1.6);
+    star.material.emissiveIntensity = 1.05 + 0.35 * Math.sin(clock.elapsedTime * 1.6);
+
+    if (starGlow) {
+        const pulse = 1 + 0.12 * Math.sin(clock.elapsedTime * 1.6 + 0.8);
+        starGlow.scale.setScalar(pulse);
+    }
+}
+
+export function getStar() {
+    return star;
 }
 
 function createStar() {
@@ -142,14 +177,34 @@ function createStar() {
     geometry.center();
 
     const material = new THREE.MeshStandardMaterial({
-        color: 0xffdd88,
-        emissive: 0xffaa00, emissiveIntensity: 1.0,
-        metalness: 1.0, roughness: 0,
+        color: 0xffe6a8,
+        emissive: 0xffb43c, emissiveIntensity: 1.1,
+        metalness: 0.85, roughness: 0.08,
     });
 
-    const star = new THREE.Mesh(geometry, material);
-    star.position.set(0, CONFIG.particles.treeHeight / 2 + 1.2, 0);
-    return star;
+    const group = new THREE.Group();
+    group.position.set(0, CONFIG.particles.treeHeight / 2 + 1.2, 0);
+
+    const mesh = new THREE.Mesh(geometry, material);
+    group.add(mesh);
+
+    // 星芒外的一圈柔光，把「光冠」撑起来
+    starGlow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+            map: createGlowTexture(),
+            color: 0xffd9a0,
+            transparent: true,
+            opacity: 0.75,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+        })
+    );
+    starGlow.scale.setScalar(7.5);
+    group.add(starGlow);
+
+    // 把材质挂到 group 上，方便 intro / updateStar 直接取用
+    group.material = material;
+    return group;
 }
 
 /** 悬浮的金色尘埃，只在「散开」状态下可见。 */
@@ -157,13 +212,19 @@ export function createDust() {
     const count = CONFIG.particles.dustCount;
     if (!count) return;
 
-    const geometry = new THREE.TetrahedronGeometry(0.08, 0);
-    const material = new THREE.MeshBasicMaterial({ color: 0xffeebb, transparent: true, opacity: 0.8 });
+    const geometry = new THREE.SphereGeometry(0.5, 6, 6);
+    const material = new THREE.MeshBasicMaterial({
+        color: 0xffe9c9,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+    });
     const instanced = makeInstancedMesh(geometry, material, count);
 
     for (let i = 0; i < count; i++) {
         const holder = new THREE.Object3D();
-        holder.scale.setScalar(0.5 + Math.random());
+        holder.scale.setScalar(0.09 + Math.random() * 0.12);
         particleSystem.push(new Particle(holder, 'DUST', true, { mesh: instanced, index: i }));
     }
 }

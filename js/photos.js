@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { mainGroup } from './scene.js';
 import { Particle, particleSystem } from './particle.js';
-import { createPlaceholderTexture } from './utils.js';
+import { createPlaceholderTexture, createGlowTexture } from './utils.js';
 
 /**
  * 黄金角。照片沿螺旋排布时只按高度算角度会退化：
@@ -23,6 +23,20 @@ const FRAME_MAT = new THREE.MeshStandardMaterial({
     color: CONFIG.colors.champagneGold,
     metalness: 1.0,
     roughness: 0.1,
+    // 相框自己带一点点辉光，配合 Bloom 就有了「发光边框」的观感
+    emissive: 0xffb347,
+    emissiveIntensity: 0.55,
+});
+
+// 每张照片背后的一团柔光，让照片像浮在星尘里
+const GLOW_TEX = createGlowTexture();
+const GLOW_MAT = new THREE.MeshBasicMaterial({
+    map: GLOW_TEX,
+    color: 0xffd9e8,
+    transparent: true,
+    opacity: 0.5,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
 });
 
 let layoutQueued = false;
@@ -115,8 +129,12 @@ export function addPhotoToScene(texture) {
     );
     photo.position.z = 0.04;
 
+    // 背后的一团柔光：比照片大一圈，让相框像挂在一小片星云里
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(width * 2.1, height * 2.1), GLOW_MAT);
+    glow.position.z = -0.06;
+
     const group = new THREE.Group();
-    group.add(frame, photo);
+    group.add(glow, frame, photo);
     group.scale.setScalar(0.8);
 
     photoMeshGroup.add(group);

@@ -36,6 +36,27 @@ export function createCaneTexture() {
     return texture;
 }
 
+/** 生成一张柔和的径向光晕贴图（白色，靠 material.color 上色）。 */
+export function createGlowTexture(size = 128) {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const r = size / 2;
+
+    const gradient = ctx.createRadialGradient(r, r, 0, r, r, r);
+    gradient.addColorStop(0, 'rgba(255,255,255,1)');
+    gradient.addColorStop(0.22, 'rgba(255,255,255,0.72)');
+    gradient.addColorStop(0.55, 'rgba(255,255,255,0.22)');
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, size, size);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+}
+
 /** 生成一个软边圆点，用作雪花贴图。 */
 export function createSnowflakeTexture() {
     const canvas = document.createElement('canvas');

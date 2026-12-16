@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { camera, mainGroup, clock } from './scene.js';
 import { damp } from './utils.js';
+import { isIntroPlaying, introTarget, introScale } from './intro.js';
 
 /**
  * 复用的临时对象。
@@ -91,6 +92,19 @@ export class Particle {
     }
 
     update(dt, mode, focusTargetMesh) {
+        // 开场动画期间一切由 intro.js 的剧本接管，位置直接写死，不走插值
+        if (isIntroPlaying()) {
+            introTarget(this, _tmpTarget);
+            this.mesh.position.copy(_tmpTarget);
+            this.mesh.scale.setScalar(introScale(this));
+            if (this.type === 'PHOTO') this.mesh.lookAt(camera.position);
+            if (this.instanced) {
+                this.mesh.updateMatrix();
+                this.instanced.mesh.setMatrixAt(this.instanced.index, this.mesh.matrix);
+            }
+            return;
+        }
+
         const isFocused = mode === 'FOCUS' && this.mesh === focusTargetMesh;
 
         let target;
@@ -140,6 +154,11 @@ export class Particle {
         }
         if (mode === 'SCATTER' && this.type === 'PHOTO') return this.baseScale * 2.5;
         if (mode === 'FOCUS') return isFocused ? 4.5 : this.baseScale * 0.8;
+        // 定型后轻微呼吸、错峰闪烁，别让树身看起来是死的
+        if (mode === 'TREE' && this.type !== 'PHOTO') {
+            const twinkle = 0.94 + 0.1 * Math.sin(clock.elapsedTime * 1.7 + this.mesh.id * 0.7);
+            return this.baseScale * twinkle;
+        }
         return this.baseScale;
     }
 }

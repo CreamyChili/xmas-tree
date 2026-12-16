@@ -11,6 +11,20 @@ const SEEN_KEY = 'grand-luxury-tree:onboarded';
 let statusEl = null;
 let debugEl = null;
 let onboardingEl = null;
+let onboardingClosed = null;
+
+/**
+ * 首次引导关掉之后再放开场动画。
+ * 反过来的话，那封信和整段礼盒长镜头全都被引导弹窗挡在后面，
+ * 用户点了「开始」，好戏已经演完了。
+ */
+export function whenOnboardingClosed(cb) {
+    if (!onboardingEl || onboardingEl.hidden) {
+        cb();
+        return;
+    }
+    onboardingClosed = cb;
+}
 
 export function initUI() {
     statusEl = document.getElementById('status-info');
@@ -48,6 +62,12 @@ function toggleOnboarding(show) {
         localStorage.setItem(SEEN_KEY, '1');
     } catch {
         // 存不下就算了，下次再弹一遍也不是什么大问题
+    }
+
+    if (onboardingClosed) {
+        const cb = onboardingClosed;
+        onboardingClosed = null;
+        cb();
     }
 }
 
@@ -126,4 +146,61 @@ export function hideLoader() {
     if (!loader) return;
     loader.style.opacity = '0';
     setTimeout(() => loader.remove(), 800);
+}
+
+/* ---------- 信件逐字浮现 ---------- */
+
+let letterStarted = false;
+
+/**
+ * 树顶星芒亮起之后调用：标题和整封信按字依次浮现。
+ *
+ * 把每行文字拆成一个个 span，再统一加上 is-in 类，靠 CSS 的 transition-delay
+ * 错峰 —— 比用 JS 定时器逐个改样式省事，也不会在掉帧时错位。
+ */
+export function startLetter() {
+    if (letterStarted) return;
+    letterStarted = true;
+
+    const note = document.getElementById('love-note');
+    const title = document.querySelector('#ui-layer h1');
+    if (!note || !title) return;
+
+    document.body.classList.add('letter-in');
+
+    const targets = [title, note].filter(Boolean);
+    targets.forEach(splitIntoChars);
+
+    const chars = Array.from(document.querySelectorAll('.reveal-char'));
+    chars.forEach((el, i) => {
+        el.style.transitionDelay = `${Math.min(i * 0.03, 2.6).toFixed(3)}s`;
+        el.classList.add('is-in');
+    });
+
+    // 字全部亮完之后解除 will-change，别一直占着合成层
+    setTimeout(() => chars.forEach((el) => { el.style.willChange = 'auto'; }), 5200);
+}
+
+function splitIntoChars(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+    while (walker.nextNode()) textNodes.push(walker.currentNode);
+
+    textNodes.forEach((node) => {
+        const text = node.nodeValue;
+        if (!text || !text.trim()) return;
+
+        const frag = document.createDocumentFragment();
+        for (const ch of text) {
+            if (ch === ' ') {
+                frag.appendChild(document.createTextNode(' '));
+                continue;
+            }
+            const span = document.createElement('span');
+            span.className = 'reveal-char';
+            span.textContent = ch;
+            frag.appendChild(span);
+        }
+        node.parentNode.replaceChild(frag, node);
+    });
 }

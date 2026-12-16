@@ -5,11 +5,13 @@
 
 export const CONFIG = {
     colors: {
-        bg: 0x1a0714,            // 深邃午夜蓝
+        bg: 0x1a0714,            // 深邃午夜酒红
         fog: 0x2a0a1e,
         champagneGold: 0xf2c46d,
-        deepGreen: 0xd96a9a,
-        accentRed: 0xb0102f,
+        pinkDream: 0xff9ed2,     // 主色调：梦幻粉
+        roseDeep: 0xd96a9a,
+        accentRed: 0xc2183c,
+        cream: 0xfff0d6,
     },
 
     /**
@@ -18,9 +20,9 @@ export const CONFIG = {
      * 真正的瓶颈是每帧要在 JS 里合成多少个矩阵 —— 手机上降档就是降这个。
      */
     quality: {
-        high:   { count: 1500, dustCount: 2000, snowCount: 1000, pixelRatio: 2 },
-        medium: { count: 1000, dustCount: 1200, snowCount: 600,  pixelRatio: 1.5 },
-        low:    { count: 700,  dustCount: 700,  snowCount: 400,  pixelRatio: 1 },
+        high:   { count: 2300, dustCount: 1200, snowCount: 900, pixelRatio: 2 },
+        medium: { count: 1500, dustCount: 800,  snowCount: 600, pixelRatio: 1.5 },
+        low:    { count: 950,  dustCount: 450,  snowCount: 400, pixelRatio: 1 },
     },
 
     particles: {
@@ -43,6 +45,26 @@ export const CONFIG = {
         maxCount: 120,           // 上限，防止选中一个上千张的文件夹后显存爆掉
         loops: 3,                // 照片沿树身螺旋绕几圈
         placeholderCount: 5,     // 一张照片都加载不到时挂几张占位图
+    },
+
+    /** 开场动画各阶段时长（秒），从页面接手渲染开始计时 */
+    intro: {
+        boxIn: 0.9,      // 礼盒浮现、微微升起
+        open: 0.7,       // 盒盖掀开、透出光丝
+        charge: 0.8,     // 盒内光点向中心聚拢、亮度攀升
+        burst: 0.7,      // 光束与星尘向上冲出
+        spiral: 1.9,     // 螺旋上升、拉出光带
+        converge: 1.5,   // 收束、勾勒出圆锥形树身
+        star: 2.0,       // 树顶星芒亮起（比前一阶段长，等最后一道光流落位再亮）
+        trail: 1.15,     // 粒子之间的时间错峰，用来拉出整条螺旋光带
+    },
+
+    /** 树底的粉色银河星盘 */
+    galaxy: {
+        count: 2600,
+        radius: 26,
+        y: -13,
+        spin: 0.06,      // 弧度/秒，慢到几乎察觉不到在动
     },
 
     preload: {
@@ -71,6 +93,7 @@ export const CONFIG = {
 /** 运行时状态，模块之间共享读写。 */
 export const STATE = {
     mode: 'TREE',                  // TREE | SCATTER | FOCUS
+    introPlaying: false,           // 开场动画进行中：粒子按剧本走，不响应形态切换
     focusTarget: null,
     hand: { detected: false, x: 0, y: 0 },
     rotation: { x: 0, y: 0 },
@@ -80,7 +103,7 @@ export const STATE = {
 /**
  * 按设备能力挑一档画质，并把结果写回 CONFIG.particles。
  *
- * 判断依据有意保守：手机上跑满 1500 个装饰物 + 2000 粒金尘 + Bloom 会直接掉到
+ * 判断依据有意保守：手机上跑满 2300 个装饰物 + 1200 粒金尘 + Bloom 会直接掉到
  * 十几帧，宁可少一点也要保证顺滑 —— 卡顿比粒子少更劝退。
  * 想强制某一档可以加 URL 参数：?quality=high|medium|low
  */

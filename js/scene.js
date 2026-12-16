@@ -94,7 +94,7 @@ function framingRatio() {
     // 矮胖屏（横屏、或带地址栏的矮窗口）树要收得更狠一点，右上角才腾得出位置；
     // 细长屏（竖着拿的手机）纵向有富余，可以放大回八成宽。
     const aspect = window.innerWidth / window.innerHeight;
-    return THREE.MathUtils.clamp(0.64 + (0.72 - aspect) * 0.9, 0.64, 0.82);
+    return THREE.MathUtils.clamp(0.59 + (0.72 - aspect) * 0.85, 0.59, 0.78);
 }
 
 function framingDistance() {
@@ -112,8 +112,9 @@ function applyFraming() {
     framingNarrow = narrow;
 
     if (narrow) {
-        camera.position.set(0, 4.5, framingDistance());
-        if (controls) controls.target.set(0, 6, 0);
+        // 视线压到树的中段（y≈3.2）：滑到 6 会让树被顶到画面上半，树根埋进底部按钮里
+        camera.position.set(0, 3.2, framingDistance());
+        if (controls) controls.target.set(0, 3.2, 0);
     } else {
         camera.position.set(0, 2, CONFIG.camera.z);
         if (controls) controls.target.set(0, 2, 0);
@@ -131,7 +132,7 @@ function setupControls() {
     controls.enablePan = false;
     controls.minDistance = CONFIG.camera.minDistance;
     controls.maxDistance = CONFIG.camera.maxDistance;
-    controls.target.set(0, framingNarrow ? 6 : 2, 0);
+    controls.target.set(0, framingNarrow ? 3.2 : 2, 0);
 
     // 用户拖拽时暂停树的自转，松手后恢复，避免两种旋转叠加导致晕眩。
     controls.addEventListener('start', () => { STATE.userControllingCamera = true; });
