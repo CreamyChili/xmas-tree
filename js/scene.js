@@ -32,6 +32,7 @@ export function initScene() {
 
     camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 1000);
     camera.position.set(0, 2, CONFIG.camera.z);
+    applyFraming();
 
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -81,6 +82,45 @@ function setupLights() {
 }
 
 /**
+ * 竖屏手机上画面又窄又高，树会顶满整个宽度，右上角那封留言只能压在树上。
+ * 按屏幕比例把相机拉远、视线抬高，让树缩小并下移，右上角空出干净的夜空。
+ * 距离必须跟着宽高比算：同样 390px 宽的手机，越高的型号可视宽度越窄，树会显得越大。
+ * 只在「窄 / 宽」切换时重新取景 —— 手机浏览器地址栏收起也会触发 resize，
+ * 每次都重设的话，用户自己缩放的视角会被不断重置。
+ */
+const TREE_HALF_WIDTH = 12;
+
+function framingRatio() {
+    // 矮胖屏（横屏、或带地址栏的矮窗口）树要收得更狠一点，右上角才腾得出位置；
+    // 细长屏（竖着拿的手机）纵向有富余，可以放大回八成宽。
+    const aspect = window.innerWidth / window.innerHeight;
+    return THREE.MathUtils.clamp(0.64 + (0.72 - aspect) * 0.9, 0.64, 0.82);
+}
+
+function framingDistance() {
+    const aspect = window.innerWidth / window.innerHeight;
+    const halfFov = THREE.MathUtils.degToRad(camera.fov) / 2;
+    const distance = TREE_HALF_WIDTH / framingRatio() / (Math.tan(halfFov) * aspect);
+    return Math.min(CONFIG.camera.maxDistance - 8, Math.max(CONFIG.camera.z, distance));
+}
+
+let framingNarrow = null;
+
+function applyFraming() {
+    const narrow = window.innerWidth <= 720;
+    if (framingNarrow === narrow) return;
+    framingNarrow = narrow;
+
+    if (narrow) {
+        camera.position.set(0, 4.5, framingDistance());
+        if (controls) controls.target.set(0, 6, 0);
+    } else {
+        camera.position.set(0, 2, CONFIG.camera.z);
+        if (controls) controls.target.set(0, 2, 0);
+    }
+}
+
+/**
  * 鼠标 / 触摸控制。
  * 之前的版本 import 了 OrbitControls 却从未实例化，所以没有摄像头时整个项目是不能交互的。
  */
@@ -91,7 +131,7 @@ function setupControls() {
     controls.enablePan = false;
     controls.minDistance = CONFIG.camera.minDistance;
     controls.maxDistance = CONFIG.camera.maxDistance;
-    controls.target.set(0, 2, 0);
+    controls.target.set(0, framingNarrow ? 6 : 2, 0);
 
     // 用户拖拽时暂停树的自转，松手后恢复，避免两种旋转叠加导致晕眩。
     controls.addEventListener('start', () => { STATE.userControllingCamera = true; });
@@ -119,6 +159,7 @@ function setupPostProcessing() {
 
 function onResize() {
     camera.aspect = window.innerWidth / window.innerHeight;
+    applyFraming();
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
     composer.setSize(window.innerWidth, window.innerHeight);
