@@ -15,7 +15,8 @@ import { updateParticles } from './particle.js';
 import { initGestures } from './gestures.js';
 import { initUI, hideLoader, setStatus, startLetter, whenOnboardingClosed } from './ui.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
-import { initIntro, updateIntro, isIntroPlaying, skipIntro, revealProgress, startIntro } from './intro.js';
+import { initIntro, updateIntro, isIntroPlaying, skipIntro, revealProgress, startIntro, introTime } from './intro.js';
+import { initAudio, unlockAudio, updateIntroSound } from './audio.js';
 import { particleSystem } from './particle.js';
 
 function boot() {
@@ -40,9 +41,12 @@ function boot() {
     // 演示模式要循环跑形态，跳过开场
     if (!isDemoMode()) {
         initIntro({ star: getStar(), onDone: startLetter });
+        initAudio();
 
         // 首次引导还盖在屏幕上时先别开演，等用户点掉再看
         whenOnboardingClosed(() => {
+            // 「点亮」那一下就是用户手势，正好用来解锁音频
+            unlockAudio();
             startIntro();
             armIntroSkip();
         });
@@ -88,6 +92,7 @@ function animate() {
     const dt = Math.min(clock.getDelta(), 0.1); // 切回标签页时 dt 会很大，钳一下防止粒子瞬移
 
     updateIntro(dt);
+    updateIntroSound(introTime(), isIntroPlaying());
     updateDemo(dt, pickRandomPhoto);
     updateRotation(dt);
 

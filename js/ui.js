@@ -5,6 +5,7 @@ import { STATE } from './config.js';
 import { handleImageUpload } from './photos.js';
 import { saveImage } from './capture.js';
 import { isDemoMode } from './demo.js';
+import { playLetterCue } from './audio.js';
 
 const SEEN_KEY = 'grand-luxury-tree:onboarded';
 
@@ -196,6 +197,7 @@ export function startLetter() {
     if (!note || !title) return;
 
     document.body.classList.add('letter-in');
+    playLetterCue();
 
     [title, note].forEach(splitIntoChars);
 

@@ -1,0 +1,320 @@
+/**
+ * 动态音效：全部用 Web Audio 现场合成，不依赖任何音频文件。
+ *
+ * 分两条线：
+ *   1. 开场长镜头的"配乐点"——掀盖、蓄光、成心、中心一闪、炸开、铺星盘、
+ *      螺旋成树、点亮树顶，每个节点给一次对应的声音；
+ *   2. 常态环境声——一层很轻的雪夜底噪 + 偶尔落下一颗铃音。
+ *
+ * 浏览器要求先有用户手势才能出声，所以音频上下文在点「点亮」那一下解锁。
+ */
+import { PHASES } from './intro.js';
+
+let ctx = null;
+let master = null;
+let ambientGain = null;
+let reverb = null;
+let noiseBuffer = null;
+let unlocked = false;
+let muted = false;
+
+/** 已经放过的节点，避免同一拍重复触发 */
+const fired = new Set();
+
+/** 每个音效点的相对音量，整体压低，别盖过"静谧" */
+const MASTER_LEVEL = 0.62;
+
+export function initAudio() {
+    const btn = document.getElementById('sound-btn');
+    if (btn) {
+        btn.addEventListener('click', () => {
+            unlockAudio();
+            setMuted(!muted);
+            btn.textContent = muted ? 'Sound Off' : 'Sound On';
+        });
+    }
+}
+
+function ensureContext() {
+    if (ctx) return ctx;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = muted ? 0 : MASTER_LEVEL;
+
+    // 一点点混响，让铃音有空间感（脉冲响应也是现场生成的噪声尾巴）
+    reverb = ctx.createConvolver();
+    reverb.buffer = makeImpulse(2.6, 2.4);
+    const wet = ctx.createGain();
+    wet.gain.value = 0.5;
+
+    master.connect(ctx.destination);
+    reverb.connect(wet);
+    wet.connect(ctx.destination);
+
+    noiseBuffer = makeNoise(2);
+    return ctx;
+}
+
+/** 由用户手势触发：解锁音频并开始环境声 */
+export function unlockAudio() {
+    ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+    if (!unlocked) {
+        unlocked = true;
+        startAmbient();
+    }
+}
+
+export function setMuted(value) {
+    muted = value;
+    if (master && ctx) {
+        master.gain.cancelScheduledValues(ctx.currentTime);
+        master.gain.setTargetAtTime(muted ? 0 : MASTER_LEVEL, ctx.currentTime, 0.15);
+    }
+}
+
+export function isMuted() {
+    return muted;
+}
+
+/* ---------------- 合成素材 ---------------- */
+
+function makeImpulse(seconds, decay) {
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buffer = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+        const data = buffer.getChannelData(ch);
+        for (let i = 0; i < len; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+        }
+    }
+    return buffer;
+}
+
+function makeNoise(seconds) {
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    return buffer;
+}
+
+/* ---------------- 声音元件 ---------------- */
+
+/** 铃：正弦基频 + 两个泛音，指数衰减，带一点混响 */
+function bell(freq, when, dur = 1.4, gain = 0.18, type = 'sine', detune = 0) {
+    if (!ctx) return;
+    const t0 = ctx.currentTime + when;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0, t0);
+    out.gain.linearRampToValueAtTime(gain, t0 + 0.012);
+    out.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+    out.connect(master);
+    out.connect(reverb);
+
+    [[1, 1], [2.01, 0.42], [3.02, 0.22]].forEach(([mult, amp]) => {
+        const osc = ctx.createOscillator();
+        osc.type = type;
+        osc.frequency.value = freq * mult;
+        osc.detune.value = detune;
+        const g = ctx.createGain();
+        g.gain.value = amp;
+        osc.connect(g);
+        g.connect(out);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.05);
+    });
+}
+
+/** 气流：带通扫频的白噪声，用来做掀盖、蓄光、上升 */
+function whoosh(when, dur, fromFreq, toFreq, gain = 0.16, q = 0.9) {
+    if (!ctx || !noiseBuffer) return;
+    const t0 = ctx.currentTime + when;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    src.loop = true;
+
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = q;
+    band.frequency.setValueAtTime(fromFreq, t0);
+    band.frequency.exponentialRampToValueAtTime(toFreq, t0 + dur);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(gain, t0 + dur * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+
+    src.connect(band);
+    band.connect(g);
+    g.connect(master);
+    g.connect(reverb);
+    src.start(t0);
+    src.stop(t0 + dur + 0.1);
+}
+
+/** 低频冲击：炸开那一下的"胸腔感" */
+function boom(when, gain = 0.3) {
+    if (!ctx) return;
+    const t0 = ctx.currentTime + when;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(110, t0);
+    osc.frequency.exponentialRampToValueAtTime(32, t0 + 0.55);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(gain, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.7);
+
+    osc.connect(g);
+    g.connect(master);
+    osc.start(t0);
+    osc.stop(t0 + 0.75);
+
+    whoosh(when, 0.5, 2400, 300, gain * 0.45, 0.6);
+}
+
+/** 琶音：一串铃音，五声音阶听起来才东方、不俗 */
+function arp(when, notes, step, gain = 0.12, dur = 1.2) {
+    notes.forEach((f, i) => bell(f, when + i * step, dur, gain * (1 - i * 0.06)));
+}
+
+/* 音符（Hz），A 调五声：A C D E G */
+const N = {
+    A3: 220.0, C4: 261.63, D4: 293.66, E4: 329.63, G4: 392.0,
+    A4: 440.0, C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99,
+    A5: 880.0, C6: 1046.5, D6: 1174.66, E6: 1318.5, G6: 1567.98,
+};
+
+/* ---------------- 环境声 ---------------- */
+
+let ambientNode = null;
+let bellTimer = null;
+
+function startAmbient() {
+    if (!ctx || ambientNode) return;
+
+    // 雪夜底噪：白噪过一道很低的低通，音量小到"几乎听不见但一关就空"
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    src.loop = true;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 420;
+    lp.Q.value = 0.4;
+
+    ambientGain = ctx.createGain();
+    ambientGain.gain.setValueAtTime(0, ctx.currentTime);
+    ambientGain.gain.linearRampToValueAtTime(0.05, ctx.currentTime + 4);
+
+    src.connect(lp);
+    lp.connect(ambientGain);
+    ambientGain.connect(master);
+    src.start();
+    ambientNode = src;
+
+    // 偶尔落下一颗铃，间隔随机，像树枝上的雪被风吹了一下
+    const tick = () => {
+        if (!muted && ctx) {
+            const pool = [N.A5, N.C6, N.E6, N.G6, N.D6];
+            bell(pool[Math.floor(Math.random() * pool.length)], 0, 2.2, 0.05, 'sine', 6);
+        }
+        bellTimer = window.setTimeout(tick, 6000 + Math.random() * 8000);
+    };
+    bellTimer = window.setTimeout(tick, 5000);
+}
+
+/* ---------------- 开场配乐点 ---------------- */
+
+/**
+ * 每一帧调一次：按开场时间轴走到哪个节点，就把那一下声音放出来。
+ * 用"跨过阈值"的方式判断，掉帧也不会漏音。
+ */
+export function updateIntroSound(t, playing) {
+    if (!ctx || !unlocked) return;
+
+    const hit = (key, cond, fn) => {
+        if (fired.has(key) || !cond) return;
+        fired.add(key);
+        fn();
+    };
+
+    if (!playing) return;
+
+    // 礼盒浮现：一声很轻的开启音
+    hit('box', t >= PHASES.boxIn[0], () => {
+        whoosh(0, 0.7, 250, 900, 0.07, 1.2);
+    });
+
+    // 掀盖：气流 + 一颗高音
+    hit('open', t >= PHASES.open[0], () => {
+        whoosh(0, 0.55, 500, 2200, 0.1);
+        bell(N.E5, 0.1, 1.1, 0.09);
+    });
+
+    // 蓄光：亮度攀升，声音也往上走
+    hit('charge', t >= PHASES.charge[0], () => {
+        whoosh(0, chargeDur(), 300, 4200, 0.12, 2.2);
+    });
+
+    // 星尘聚心：一串轻轻上行的琶音
+    hit('heart', t >= PHASES.heartForm[0], () => {
+        arp(0, [N.A4, N.C5, N.E5, N.A5], 0.12, 0.1, 1.4);
+    });
+
+    // 中心一闪：亮铃 + 细碎星尘
+    hit('flash', t >= PHASES.heartForm[1] - 0.05, () => {
+        bell(N.C6, 0, 2.0, 0.2);
+        bell(N.G6, 0.02, 1.6, 0.12);
+        bell(N.E6, 0.06, 1.2, 0.1);
+        whoosh(0, 0.35, 3000, 6000, 0.06, 2.5);
+    });
+
+    // 炸开：低频冲击 + 向外散的气流
+    hit('burst', t >= PHASES.burst[0], () => {
+        boom(0, 0.26);
+    });
+
+    // 铺星盘：一串从高往低落的琶音，像星尘一层层铺开
+    hit('galaxy', t >= PHASES.galaxy[0], () => {
+        arp(0, [N.E6, N.D6, N.C6, N.A5, N.G5, N.E5], 0.18, 0.085, 1.6);
+        whoosh(0.1, 1.6, 1800, 600, 0.05, 1.1);
+    });
+
+    // 螺旋成树：上行五声音阶，一层一层往上堆
+    hit('spiral', t >= PHASES.spiral[0], () => {
+        arp(0, [N.A4, N.C5, N.D5, N.E5, N.G5, N.A5, N.C6], 0.26, 0.075, 1.8);
+        whoosh(0, 2.0, 260, 1600, 0.08, 1.4);
+    });
+
+    // 点亮树顶：明亮和弦 + 长尾
+    hit('star', t >= PHASES.star[0], () => {
+        bell(N.A5, 0, 2.6, 0.2);
+        bell(N.E6, 0.04, 2.2, 0.15);
+        bell(N.C6, 0.09, 2.0, 0.13);
+        bell(N.A4, 0, 3.0, 0.1);
+        whoosh(0, 0.9, 1200, 5200, 0.07, 1.6);
+    });
+}
+
+function chargeDur() {
+    return Math.max(0.4, (PHASES.charge[1] - PHASES.charge[0]) || 0.75);
+}
+
+/** 信开始逐字浮现时，轻轻一声，像把纸展开 */
+export function playLetterCue() {
+    if (!ctx || !unlocked) return;
+    arp(0, [N.C5, N.G5, N.E6], 0.16, 0.09, 1.8);
+}
+
+/** 用户点击照片放大之类的交互音（可选） */
+export function playTapCue() {
+    if (!ctx || !unlocked) return;
+    bell(N.D6, 0, 0.5, 0.08);
+}
