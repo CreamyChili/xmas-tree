@@ -14,9 +14,9 @@
  * 这样 2300 颗粒子依旧只有个位数 draw call。
  */
 import * as THREE from 'three';
-import { CONFIG, STATE } from './config.js?v=12';
-import { mainGroup } from './scene.js?v=12';
-import { createGlowTexture } from './utils.js?v=12';
+import { CONFIG, STATE } from './config.js?v=13';
+import { mainGroup } from './scene.js?v=13';
+import { createGlowTexture } from './utils.js?v=13';
 
 /** 礼盒停在树根的高度上，开场时略微偏上，让它在画面中下部而不是贴着屏幕底 */
 const BOX_Y = -2.6;
@@ -49,7 +49,7 @@ function boxScale() {
     const w = window.innerWidth || 1;
     const h = window.innerHeight || 1;
     const aspect = w / Math.max(1, h);
-    const factor = Math.min(1, Math.max(0.42, 0.9 * aspect));
+    const factor = Math.min(1, Math.max(0.5, 1.05 * aspect));
     return BOX_SCALE_BASE * factor;
 }
 
