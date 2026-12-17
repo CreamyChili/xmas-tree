@@ -14,9 +14,9 @@
  * 这样 2300 颗粒子依旧只有个位数 draw call。
  */
 import * as THREE from 'three';
-import { CONFIG, STATE } from './config.js?v=11';
-import { mainGroup } from './scene.js?v=11';
-import { createGlowTexture } from './utils.js?v=11';
+import { CONFIG, STATE } from './config.js?v=12';
+import { mainGroup } from './scene.js?v=12';
+import { createGlowTexture } from './utils.js?v=12';
 
 /** 礼盒停在树根的高度上，开场时略微偏上，让它在画面中下部而不是贴着屏幕底 */
 const BOX_Y = -2.6;
@@ -39,7 +39,19 @@ const STAR_R0 = 11;
 const STAR_Y = CONFIG.particles.treeHeight / 2 + 1.2;
 
 /** 礼盒整体放大一点，才能在一整屏里当主角 */
-const BOX_SCALE = 3.6;
+const BOX_SCALE_BASE = 3.6;
+
+/**
+ * 竖屏手机横向视野窄，同一个盒子会占掉大半个屏幕。
+ * 按宽高比收一点，让礼盒在手机上也只占画面 ~1/3 宽。
+ */
+function boxScale() {
+    const w = window.innerWidth || 1;
+    const h = window.innerHeight || 1;
+    const aspect = w / Math.max(1, h);
+    const factor = Math.min(1, Math.max(0.42, 0.9 * aspect));
+    return BOX_SCALE_BASE * factor;
+}
 
 const DECOR_TYPES = new Set(['APPLE']);
 
@@ -696,7 +708,7 @@ function animateBox() {
     if (t <= PHASES.boxIn[1]) {
         const u = clamp01((t - PHASES.boxIn[0]) / CONFIG.intro.boxIn);
         const e = easeOutCubic(u);
-        boxGroup.scale.setScalar((0.25 + 0.75 * e) * BOX_SCALE);
+        boxGroup.scale.setScalar((0.25 + 0.75 * e) * boxScale());
         boxGroup.position.y = BOX_Y - 1.4 * (1 - e);
         boxGroup.rotation.y = 0.42 + (1 - e) * 0.9;
     }
@@ -745,7 +757,7 @@ function animateBox() {
     if (t >= PHASES.heartForm[1]) {
         const k = clamp01((t - PHASES.heartForm[1]) / 0.6);
         boxGroup.position.y = BOX_Y - k * 3.2;
-        boxGroup.scale.setScalar((1 - k * 0.38) * BOX_SCALE);
+        boxGroup.scale.setScalar((1 - k * 0.38) * boxScale());
         boxMats.forEach((m) => { m.opacity = 1 - k; });
         if (innerGlow) innerGlow.material.opacity *= 1 - k;
         if (innerLight) innerLight.intensity *= 1 - k;

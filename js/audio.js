@@ -8,7 +8,7 @@
  *
  * 浏览器要求先有用户手势才能出声，所以音频上下文在点「点亮」那一下解锁。
  */
-import { PHASES } from './intro.js?v=11';
+import { PHASES } from './intro.js?v=12';
 
 let ctx = null;
 let master = null;
@@ -18,14 +18,14 @@ let noiseBuffer = null;
 let unlocked = false;
 let muted = false;
 
-/* --- 背景音乐（雪夜钢琴纯音乐，文件放在站点根目录） --- */
+/* --- 背景音乐（文件放在站点根目录） --- */
 const BGM_URL = './bgm-winter.mp3?v=1';
 const BGM_INTRO_LEVEL = 0.30;   // 开场阶段压低，给音效点让路
 const BGM_LEVEL = 0.58;         // 成树之后抬起来的常态音量
 let bgmEl = null;
-let bgmGain = null;
-let bgmNode = null;
 let bgmLevel = 0;
+let bgmShouldPlay = false;
+let bgmFadeTimer = null;
 
 /** 已经放过的节点，避免同一拍重复触发 */
 const fired = new Set();
@@ -46,41 +46,78 @@ export function initAudio() {
 }
 
 /* ---------------- 背景音乐 ---------------- */
+/*
+ * 手机上（尤其微信内置浏览器）用 Web Audio 的 MediaElementSource 接管
+ * <audio> 很容易卡顿甚至没声，所以背景音乐直接走 <audio> 元素自己的输出，
+ * 音量用 element.volume 平滑过渡；Web Audio 只负责合成音效。
+ */
 
 function preloadBgm() {
     if (bgmEl) return;
-    bgmEl = new Audio();
-    bgmEl.src = BGM_URL;
+    bgmEl = document.getElementById('bgm');
+    if (!bgmEl) {
+        bgmEl = new Audio();
+        bgmEl.src = BGM_URL;
+        bgmEl.loop = true;
+        bgmEl.preload = 'auto';
+        bgmEl.setAttribute('playsinline', '');
+    }
     bgmEl.loop = true;
-    bgmEl.preload = 'auto';
-    bgmEl.volume = 1;
+    bgmEl.volume = bgmLevel;
+    bgmEl.addEventListener('canplay', () => {
+        if (bgmShouldPlay && !muted && bgmEl.paused) tryPlayBgm();
+    });
+    bgmEl.addEventListener('stalled', () => {
+        if (bgmShouldPlay && !muted) window.setTimeout(tryPlayBgm, 600);
+    });
+    bindMobileUnlock();
+}
+
+/** 微信 / iOS 需要在 WeixinJSBridge 就绪后才允许出声 */
+function bindMobileUnlock() {
+    const retry = () => { if (bgmShouldPlay) tryPlayBgm(); };
+    document.addEventListener('WeixinJSBridgeReady', retry, false);
+    document.addEventListener('touchstart', retry, { once: true, passive: true });
+    document.addEventListener('click', retry, { once: true });
+    if (typeof window.WeixinJSBridge !== 'undefined') {
+        try { window.WeixinJSBridge.invoke('getNetworkType', {}, retry); } catch (e) { }
+    }
+}
+
+function tryPlayBgm() {
+    if (!bgmEl) return;
+    const p = bgmEl.play();
+    if (p && p.catch) p.catch(() => { });
 }
 
 function startBgm() {
-    if (!ctx || !bgmEl) return;
-    if (!bgmNode) {
-        try {
-            bgmNode = ctx.createMediaElementSource(bgmEl);
-        } catch (e) {
-            return;
-        }
-        bgmGain = ctx.createGain();
-        bgmGain.gain.value = 0;
-        bgmNode.connect(bgmGain);
-        bgmGain.connect(ctx.destination);
-    }
-    const p = bgmEl.play();
-    if (p && p.catch) p.catch(() => { });
+    if (!bgmEl) return;
+    bgmShouldPlay = true;
+    bgmEl.muted = muted;
+    bgmEl.volume = 0;
+    tryPlayBgm();
     setBgmLevel(BGM_INTRO_LEVEL, 5);
 }
 
-/** 平滑改变背景音乐音量 */
+/** 平滑改变背景音乐音量（直接改元素音量，手机端最稳） */
 function setBgmLevel(level, seconds) {
     bgmLevel = level;
-    if (!bgmGain || !ctx) return;
-    const now = ctx.currentTime;
-    bgmGain.gain.cancelScheduledValues(now);
-    bgmGain.gain.setTargetAtTime(muted ? 0 : level, now, Math.max(0.05, seconds / 3));
+    if (!bgmEl) return;
+    const target = muted ? 0 : level;
+    const from = bgmEl.volume;
+    if (bgmFadeTimer) { window.clearInterval(bgmFadeTimer); bgmFadeTimer = null; }
+    const steps = Math.max(4, Math.round(seconds * 20));
+    let i = 0;
+    bgmFadeTimer = window.setInterval(() => {
+        i++;
+        const k = i / steps;
+        bgmEl.volume = Math.min(1, Math.max(0, from + (target - from) * k));
+        if (i >= steps) {
+            window.clearInterval(bgmFadeTimer);
+            bgmFadeTimer = null;
+            if (bgmShouldPlay && !muted && bgmEl.paused) tryPlayBgm();
+        }
+    }, 50);
 }
 
 function ensureContext() {
@@ -109,11 +146,10 @@ function ensureContext() {
 /** 由用户手势触发：解锁音频并开始环境声 */
 export function unlockAudio() {
     ensureContext();
-    if (!ctx) return;
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx && ctx.state === 'suspended') ctx.resume();
     if (!unlocked) {
         unlocked = true;
-        startAmbient();
+        if (ctx) startAmbient();
         startBgm();
     }
 }
@@ -124,9 +160,10 @@ export function setMuted(value) {
         master.gain.cancelScheduledValues(ctx.currentTime);
         master.gain.setTargetAtTime(muted ? 0 : MASTER_LEVEL, ctx.currentTime, 0.15);
     }
-    if (bgmGain && ctx) {
-        bgmGain.gain.cancelScheduledValues(ctx.currentTime);
-        bgmGain.gain.setTargetAtTime(muted ? 0 : bgmLevel, ctx.currentTime, 0.15);
+    if (bgmEl) {
+        bgmEl.muted = muted;
+        setBgmLevel(bgmLevel, 0.3);
+        if (!muted && bgmShouldPlay && bgmEl.paused) tryPlayBgm();
     }
 }
 

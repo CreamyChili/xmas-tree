@@ -9,10 +9,10 @@
  * 再往 kinds 里加一行（weight 是出现概率，别超过 0.01 太多）。
  */
 import * as THREE from 'three';
-import { CONFIG, STATE } from './config.js?v=11';
-import { mainGroup, camera, clock } from './scene.js?v=11';
-import { Particle, particleSystem, registerInstancedMesh } from './particle.js?v=11';
-import { createGlowTexture } from './utils.js?v=11';
+import { CONFIG, STATE } from './config.js?v=12';
+import { mainGroup, camera, clock } from './scene.js?v=12';
+import { Particle, particleSystem, registerInstancedMesh } from './particle.js?v=12';
+import { createGlowTexture } from './utils.js?v=12';
 
 let star = null;
 let starGlow = null;
