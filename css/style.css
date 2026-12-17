@@ -281,6 +281,108 @@ input[type='file'] {
     }
 }
 
+/* ============ 开场前的礼物弹窗 ============ */
+#gift-intro {
+    position: absolute;
+    inset: 0;
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+    box-sizing: border-box;
+    background: radial-gradient(120% 80% at 50% 40%, rgba(58, 8, 32, 0.55), rgba(4, 6, 14, 0.9) 70%);
+    backdrop-filter: blur(3px);
+    animation: fade-in 0.8s ease both;
+    transition: opacity 0.6s ease;
+}
+
+#gift-intro.is-closing {
+    opacity: 0;
+}
+
+#gift-intro[hidden] {
+    display: none;
+}
+
+.gift-card {
+    position: relative;
+    width: 100%;
+    max-width: 380px;
+    padding: 40px 26px 34px;
+    box-sizing: border-box;
+    text-align: center;
+    border: 1px solid rgba(255, 205, 130, 0.35);
+    border-radius: 14px;
+    background: linear-gradient(160deg, rgba(36, 10, 24, 0.92), rgba(12, 6, 18, 0.94));
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6), inset 0 0 42px rgba(255, 176, 120, 0.08);
+}
+
+/* 卡片外的一圈柔光，像还没点亮的那颗星在呼吸 */
+.gift-card::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: 14px;
+    pointer-events: none;
+    box-shadow: 0 0 34px rgba(255, 170, 130, 0.25);
+    animation: gift-breathe 3.6s ease-in-out infinite;
+}
+
+@keyframes gift-breathe {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 1; }
+}
+
+.gift-line {
+    margin: 0 0 6px;
+    color: #ffe6c2;
+    font-family: 'Cinzel', 'Times New Roman', serif;
+    font-size: 15px;
+    letter-spacing: 4px;
+}
+
+.gift-line-main {
+    margin: 0 0 18px;
+    font-size: 22px;
+    line-height: 1.7;
+    letter-spacing: 3px;
+    background: linear-gradient(92deg, #ffd9a8, #fff4d6 45%, #ffb7c9 80%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.gift-sub {
+    margin: 0 0 26px;
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 11px;
+    letter-spacing: 3px;
+}
+
+.gift-btn {
+    min-width: 150px;
+    padding: 12px 34px;
+    border: 1px solid rgba(255, 214, 150, 0.75);
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(255, 214, 150, 0.22), rgba(255, 150, 170, 0.16));
+    color: #ffeccd;
+    font-family: inherit;
+    font-size: 15px;
+    letter-spacing: 6px;
+    cursor: pointer;
+    transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+    box-shadow: 0 0 22px rgba(255, 190, 140, 0.3);
+}
+
+.gift-btn:hover,
+.gift-btn:focus-visible {
+    transform: translateY(-1px);
+    background: linear-gradient(180deg, rgba(255, 224, 170, 0.32), rgba(255, 160, 180, 0.22));
+    box-shadow: 0 0 32px rgba(255, 200, 150, 0.5);
+    outline: none;
+}
+
 /* ============ 首次引导 ============ */
 #onboarding {
     position: absolute;
