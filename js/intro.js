@@ -176,6 +176,8 @@ export function initIntro({ star, onDone }) {
     }
 
     boxGroup = createGiftBox();
+    // 点「点亮」之前先别露出来：弹窗后面应该只有一片安静的星空
+    boxGroup.visible = false;
     mainGroup.add(boxGroup);
 
     // 爱心炸开时的一下爆闪，位置就在心的中心
@@ -270,6 +272,7 @@ export function startIntro() {
     if (finished || started) return;
     started = true;
     time = 0;
+    if (boxGroup) boxGroup.visible = true;
 }
 
 /** 供 main.js 判断是否要拦下形态切换 */

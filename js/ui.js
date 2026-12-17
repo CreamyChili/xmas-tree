@@ -12,13 +12,18 @@ let statusEl = null;
 let debugEl = null;
 let onboardingEl = null;
 let onboardingClosed = null;
+let giftEl = null;
+let pendingStart = null;
 
 /**
- * 首次引导关掉之后再放开场动画。
- * 反过来的话，那封信和整段礼盒长镜头全都被引导弹窗挡在后面，
- * 用户点了「开始」，好戏已经演完了。
+ * 开场前的仪式：先亮一句"有一颗圣诞树送给你"，点「点亮」才开演。
+ * 礼物弹窗优先于手势引导 —— 送礼这件事不需要先讲操作。
  */
 export function whenOnboardingClosed(cb) {
+    if (giftEl && !giftEl.hidden) {
+        pendingStart = cb;
+        return;
+    }
     if (!onboardingEl || onboardingEl.hidden) {
         cb();
         return;
@@ -39,7 +44,29 @@ export function initUI() {
 
     window.addEventListener('keydown', onKeyDown);
 
-    if (!isDemoMode() && !hasSeenOnboarding()) toggleOnboarding(true);
+    giftEl = document.getElementById('gift-intro');
+    const giftBtn = document.getElementById('gift-start');
+    if (giftBtn) giftBtn.addEventListener('click', onGiftStart);
+
+    if (!isDemoMode() && !hasSeenOnboarding() && !giftEl) toggleOnboarding(true);
+}
+
+/* ---------- 开场仪式 ---------- */
+
+function onGiftStart() {
+    if (!giftEl) return;
+
+    giftEl.classList.add('is-closing');
+    // 淡出期间先把动画留着，等透明度走完再彻底摘掉
+    setTimeout(() => {
+        if (!giftEl) return;
+        giftEl.hidden = true;
+        giftEl.style.display = 'none';
+    }, 640);
+
+    const cb = pendingStart;
+    pendingStart = null;
+    if (cb) cb();
 }
 
 /* ---------- 首次引导 ---------- */
