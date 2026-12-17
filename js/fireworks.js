@@ -5,8 +5,8 @@
  * 因此不管放多少朵都还是 1 个 draw call。速度刻意放慢，只做背景，不抢主体。
  */
 import * as THREE from 'three';
-import { scene, clock } from './scene.js?v=9';
-import { createGlowTexture } from './utils.js?v=9';
+import { scene, clock } from './scene.js?v=10';
+import { createGlowTexture } from './utils.js?v=10';
 
 const SHELLS = 4;
 const SHELL_POINTS = 120;

@@ -6,9 +6,9 @@
  * 放在 init() 里且没有兜底，模型下载一失败就永远停在 loading 界面。
  */
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
-import { CONFIG, STATE } from './config.js?v=9';
-import { particleSystem } from './particle.js?v=9';
-import { setStatus, setDebug } from './ui.js?v=9';
+import { CONFIG, STATE } from './config.js?v=10';
+import { particleSystem } from './particle.js?v=10';
+import { setStatus, setDebug } from './ui.js?v=10';
 
 const WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
 const MODEL_PATH =

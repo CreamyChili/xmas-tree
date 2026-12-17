@@ -4,20 +4,20 @@
  * 开场是一段固定分镜的长镜头（礼盒 → 喷发 → 螺旋 → 成树 → 点星），
  * 期间粒子由 intro.js 接管；动画结束、或者用户随手点一下，就交给正常交互。
  */
-import { CONFIG, STATE, applyQuality } from './config.js?v=9';
-import { initScene, composer, controls, mainGroup, clock } from './scene.js?v=9';
-import { createTree, createDust, updateStar, getStar } from './tree.js?v=9';
-import { createSnow, updateSnow } from './snow.js?v=9';
-import { createGalaxy, updateGalaxy } from './galaxy.js?v=9';
-import { createBackdrop, updateBackdrop } from './fireworks.js?v=9';
-import { initPhotos, loadInitialPhotos } from './photos.js?v=9';
-import { updateParticles } from './particle.js?v=9';
-import { initGestures } from './gestures.js?v=9';
-import { initUI, hideLoader, setStatus, startLetter, whenOnboardingClosed } from './ui.js?v=9';
-import { initDemo, isDemoMode, updateDemo } from './demo.js?v=9';
-import { initIntro, updateIntro, isIntroPlaying, skipIntro, revealProgress, startIntro, introTime } from './intro.js?v=9';
-import { initAudio, unlockAudio, updateIntroSound } from './audio.js?v=9';
-import { particleSystem } from './particle.js?v=9';
+import { CONFIG, STATE, applyQuality } from './config.js?v=10';
+import { initScene, composer, controls, mainGroup, clock } from './scene.js?v=10';
+import { createTree, createDust, updateStar, getStar } from './tree.js?v=10';
+import { createSnow, updateSnow } from './snow.js?v=10';
+import { createGalaxy, updateGalaxy } from './galaxy.js?v=10';
+import { createBackdrop, updateBackdrop } from './fireworks.js?v=10';
+import { initPhotos, loadInitialPhotos } from './photos.js?v=10';
+import { updateParticles } from './particle.js?v=10';
+import { initGestures } from './gestures.js?v=10';
+import { initUI, hideLoader, setStatus, startLetter, whenOnboardingClosed } from './ui.js?v=10';
+import { initDemo, isDemoMode, updateDemo } from './demo.js?v=10';
+import { initIntro, updateIntro, isIntroPlaying, skipIntro, revealProgress, startIntro, introTime } from './intro.js?v=10';
+import { initAudio, unlockAudio, updateIntroSound } from './audio.js?v=10';
+import { particleSystem } from './particle.js?v=10';
 
 function boot() {
     const tier = applyQuality();
