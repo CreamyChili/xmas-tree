@@ -204,7 +204,8 @@ export function initIntro({ star, onDone }) {
 
 const TRAIL_COUNT = 22;
 let starTrail = null;
-const trailPts = [];
+const _trailPos = new THREE.Vector3();
+const _starPos = new THREE.Vector3();
 
 /** 星星尾迹的采样点：每帧把星的位置塞进队首，越靠后越淡、越小 */
 function createStarTrail() {
@@ -228,27 +229,40 @@ function createStarTrail() {
     return group;
 }
 
-function updateStarTrail(active, strength) {
-    if (!starTrail || !starMesh) return;
+function updateStarTrail(u, strength) {
+    if (!starTrail) return;
 
-    if (!active) {
+    if (!(strength > 0.01) || !(u > 0)) {
         starTrail.visible = false;
         return;
     }
 
     starTrail.visible = true;
-    trailPts.unshift(starMesh.position.clone());
-    if (trailPts.length > TRAIL_COUNT) trailPts.length = TRAIL_COUNT;
-
+    // 尾迹直接按"星轨解析式"往回算：每一节停在 t 略早一点的位置，
+    // 不依赖帧率，快慢机器上都拖出同样的一条连续光尾
     starTrail.children.forEach((sprite, i) => {
-        const pt = trailPts[i];
-        if (!pt) { sprite.visible = false; return; }
         const k = i / (TRAIL_COUNT - 1);
+        const ui = u - k * 0.3;
+        if (ui <= 0) { sprite.visible = false; return; }
         sprite.visible = true;
-        sprite.position.copy(pt);
-        sprite.material.opacity = (1 - k) * (1 - k) * 0.78 * strength;
-        sprite.scale.setScalar(2.2 - k * 1.5);
+        starPathAt(Math.min(1, ui), _trailPos);
+        sprite.position.copy(_trailPos);
+        sprite.material.opacity = Math.pow(1 - k, 1.8) * 0.95 * strength;
+        sprite.scale.setScalar(2.8 - 1.85 * k);
     });
+}
+
+/** 星轨：从星盘外圈顺时针盘到树顶，位置只跟进度 u 有关 */
+function starPathAt(u, out) {
+    const e = easeInOutSine(u);
+    const ang = STAR_A0 - Math.PI * 2 * 2.4 * u;
+    const rad = THREE.MathUtils.lerp(STAR_R0, 0.45, e);
+    out.set(
+        Math.cos(ang) * rad,
+        THREE.MathUtils.lerp(GALAXY_Y + 1.2, STAR_Y, e),
+        Math.sin(ang) * rad
+    );
+    return out;
 }
 
 /** 真正开演。initIntro 只是把礼盒摆好，等首次引导关掉再从这里拨动时间轴 */
@@ -786,24 +800,21 @@ function animateStar() {
     if (time < flyTo) {
         // 俯视顺时针 = 角度递减；半径一路收向树顶，高度跟着树的生长爬升
         const u = clamp01((time - flyFrom) / (flyTo - flyFrom));
-        const e = easeInOutSine(u);
-        const ang = STAR_A0 - Math.PI * 2 * 2.4 * u;
-        const rad = THREE.MathUtils.lerp(STAR_R0, 0.45, e);
         starMesh.visible = true;
-        starMesh.position.set(Math.cos(ang) * rad, THREE.MathUtils.lerp(GALAXY_Y + 1.2, STAR_Y, e), Math.sin(ang) * rad);
-        starMesh.scale.setScalar(0.3);
+        starMesh.position.copy(starPathAt(u, _starPos));
+        starMesh.scale.setScalar(0.45);
         starMesh.material.emissiveIntensity = 2.1;
         if (starHalo) {
-            starHalo.material.opacity = 0.42;
-            starHalo.scale.setScalar(2.6);
+            starHalo.material.opacity = 0.5;
+            starHalo.scale.setScalar(3.2);
         }
-        updateStarTrail(true, 1);
+        updateStarTrail(u, 1);
         return;
     }
 
     // 到顶之后停住，尾巴再拖一小段就收干净
     starMesh.position.set(0, STAR_Y, 0);
-    updateStarTrail(time < flyTo + 0.5, Math.max(0, 1 - (time - flyTo) / 0.5));
+    updateStarTrail(1, Math.max(0, 1 - (time - flyTo) / 0.25));
 
     if (time < igniteFrom) {
         starMesh.visible = true;
