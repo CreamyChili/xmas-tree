@@ -2,10 +2,10 @@
  * 照片：加载、做成金框拍立得、沿树身螺旋排布。
  */
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=16';
-import { mainGroup } from './scene.js?v=16';
-import { Particle, particleSystem } from './particle.js?v=16';
-import { createPlaceholderTexture, createGlowTexture } from './utils.js?v=16';
+import { CONFIG } from './config.js?v=17';
+import { mainGroup, camera } from './scene.js?v=17';
+import { Particle, particleSystem } from './particle.js?v=17';
+import { createPlaceholderTexture, createGlowTexture } from './utils.js?v=17';
 
 /**
  * 黄金角。照片沿螺旋排布时只按高度算角度会退化：
@@ -43,6 +43,32 @@ let layoutQueued = false;
 
 export function initPhotos() {
     mainGroup.add(photoMeshGroup);
+    // 竖屏 / 横屏切换后重新排一次，别让照片跑到画外
+    window.addEventListener('resize', () => updatePhotoLayout());
+}
+
+/**
+ * 当前视角在树所在深度上的可见半宽。
+ * 手机竖屏横向视野很窄（同一距离只看得见 ~9 个单位），
+ * 原来的螺旋半径是 11，边上那几张自然就跑到画外了。
+ */
+function visibleHalfWidth() {
+    const vFov = (camera?.fov ?? 42) * Math.PI / 180;
+    const dist = CONFIG.camera.z;
+    const aspect = (window.innerWidth || 1) / Math.max(1, window.innerHeight || 1);
+    return Math.tan(vFov / 2) * dist * aspect;
+}
+
+/** 屏越窄，照片排得越靠里，也跟着缩一点，保证整张都在画面里 */
+function photoRadiusLimit() {
+    const halfW = visibleHalfWidth();
+    return Math.max(3.2, Math.min(11.5, halfW * 0.8));
+}
+
+function photoScale() {
+    const halfW = visibleHalfWidth();
+    // 窄屏（手机）时照片缩小到 0.8 倍原尺寸以内，避免挤在一起
+    return 0.8 * Math.max(0.62, Math.min(1, halfW / 15));
 }
 
 export function photoCount() {
@@ -135,7 +161,7 @@ export function addPhotoToScene(texture) {
 
     const group = new THREE.Group();
     group.add(glow, frame, photo);
-    group.scale.setScalar(0.8);
+    group.scale.setScalar(photoScale());
 
     photoMeshGroup.add(group);
     particleSystem.push(new Particle(group, 'PHOTO'));
@@ -164,16 +190,19 @@ export function updatePhotoLayout() {
     const fullH = CONFIG.particles.treeHeight;
     const h = fullH * 0.9;
     const stepY = h / photos.length;
+    const maxR = photoRadiusLimit();
+    const scale = photoScale();
 
     photos.forEach((p, i) => {
         const y = -h / 2 + stepY * i + stepY / 2;
         const normalizedH = (y + fullH / 2) / fullH;
 
-        // 比树身半径再外扩 3，让照片浮在装饰物外面
-        const r = Math.max(CONFIG.particles.treeRadius * (1.0 - normalizedH), 1.0) + 3.0;
+        // 比树身半径再外扩 3，让照片浮在装饰物外面；但不能超出可见宽度
+        const r = Math.min(Math.max(CONFIG.particles.treeRadius * (1.0 - normalizedH), 1.0) + 3.0, maxR);
         const angle = normalizedH * Math.PI * 2 * CONFIG.photos.loops + i * GOLDEN_ANGLE;
 
         p.posTree.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
+        p.mesh.scale.setScalar(scale);
     });
 }
 
