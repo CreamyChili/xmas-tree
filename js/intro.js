@@ -141,9 +141,10 @@ function pathFor(p) {
         spin: 1.3 + rnd() * 1.3,
         radiusEnd: 0.7 + rnd() * 0.9,
         apexY: APEX_Y - rnd() * 1.6,
-        // 螺旋阶段的出发先后：让粒子分布在整个锥面上，
-        // 而不是同一时刻挤成一根细细的圆环往上滑
+        // 螺旋阶段：粒子直接落到自己的枝位，所以先记下它在树上的相对高度，
+        // 越低的枝位越先到 —— 树是从星盘往上"长"出来的，不用再收起来重撒一遍
         spread: rnd(),
+        hNorm: Math.min(1, Math.max(0, p.posTree.y / APEX_Y)),
         // 负延迟：这颗粒子比时间轴慢一拍。几千颗粒子错峰排开，
         // 任何一瞬间都有一整段弧线在空中，才看得出"光带"而不是一道环。
         delay: -rnd() * CONFIG.intro.trail,
@@ -408,47 +409,34 @@ export function introTarget(p, out) {
         return out;
     }
 
-    // 6) 螺旋向上：整片星盘从外圈往里收，一边收紧一边升起，长成树的轮廓
+    // 6) 螺旋向上：粒子从星盘那一圈被卷起来，一边绕轴转、一边收进自己在树上的枝位。
+    //    半径和高度都直接插值到 p.posTree，所以树是一路"长"上去的，
+    //    不再先收成一根细腰、再撒开往下落 —— 那股"升起又掉下来"的别扭感就是那么来的。
     if (t <= PHASES.spiral[1]) {
         const u = clamp01((t - PHASES.spiral[0]) / CONFIG.intro.spiral);
-        // 各自晚一点出发，整段螺旋才会同时有很多圈在转，像一条盘上去的光带
-        const up = clamp01((u - d.spread * 0.42) / 0.58);
-        const angle = d.discAngle + d.spin * Math.PI * 2 * up;
+        // 越低的枝位越先出发：树从星盘往上长，看起来才是"生长"而不是整体平移
+        const wait = Math.min(0.42, d.hNorm * 0.34 + d.spread * 0.08);
+        const up = clamp01((u - wait) / Math.max(0.12, 1 - wait));
 
-        // 半径和高度一起平滑地收紧，才是一圈圈绕上去的锥形；
-        // 高度若用 easeOut 会先蹿上去、半径还摊在外面，看着像一个悬空的大圆盘。
-        const radius = THREE.MathUtils.lerp(d.discR * 0.92, d.radiusEnd, up) +
-            Math.sin(Math.PI * up) * 0.6;
+        const rTree = Math.hypot(p.posTree.x, p.posTree.z);
+        const aTree = Math.atan2(p.posTree.z, p.posTree.x);
+        let da = aTree - d.discAngle;
+        da = Math.atan2(Math.sin(da), Math.cos(da)); // 取最短转向
 
-        out.set(
-            Math.cos(angle) * radius,
-            THREE.MathUtils.lerp(GALAXY_Y, d.apexY, easeInOutSine(up)),
-            Math.sin(angle) * radius
-        );
+        // 前段靠自转给出"螺旋上升"，最后一段把角度收拢到自己枝位，落定时不会跳
+        const angle = d.discAngle + d.spin * Math.PI * 2 * up + da * easeInCubic(up);
+        const e = easeInOutSine(up);
+        // 中途往外稍微鼓一下，光带才有弧度；半径与高度同步插值，轨迹始终贴着锥面
+        const radius = THREE.MathUtils.lerp(d.discR, rTree, e) + Math.sin(Math.PI * up) * 0.9;
+        const y = THREE.MathUtils.lerp(GALAXY_Y, p.posTree.y, e);
+
+        out.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
         return out;
     }
 
-    // 螺旋终点（u = 1 时的解析解），收束阶段从这里出发
-    const angleEnd = d.discAngle + d.spin * Math.PI * 2;
-    _helixEnd.set(Math.cos(angleEnd) * d.radiusEnd, d.apexY, Math.sin(angleEnd) * d.radiusEnd);
-
-    // 7) 收束：绕轴转着撒开，从上往下落到各自的位置
+    // 7) 落定：螺旋结束时粒子已经在自己枝位上，这一段只是让树静静呼吸一下
     if (t <= PHASES.converge[1]) {
-        const u = clamp01((t - PHASES.converge[0]) / CONFIG.intro.converge);
-        const e = easeOutCubic(u);
-
-        // 极坐标插值，而不是直线插值：粒子是「转着散开」的，
-        // 直线插值会让同一角度的粒子排成两条笔直的斜柱，看着像树被劈成两半。
-        const r1 = Math.hypot(p.posTree.x, p.posTree.z) || 0.001;
-        const a1 = Math.atan2(p.posTree.z, p.posTree.x);
-        let da = a1 - angleEnd;
-        da = Math.atan2(Math.sin(da), Math.cos(da)); // 取最短转向
-
-        const angle = angleEnd + da * e;
-        const radius = THREE.MathUtils.lerp(d.radiusEnd, r1, e) + Math.sin(Math.PI * u) * 1.6;
-        const y = THREE.MathUtils.lerp(d.apexY, p.posTree.y, e) + Math.sin(Math.PI * u) * 1.1;
-
-        out.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+        out.copy(p.posTree);
         return out;
     }
 
