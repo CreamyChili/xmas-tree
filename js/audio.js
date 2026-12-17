@@ -8,7 +8,7 @@
  *
  * 浏览器要求先有用户手势才能出声，所以音频上下文在点「点亮」那一下解锁。
  */
-import { PHASES } from './intro.js?v=10';
+import { PHASES } from './intro.js?v=11';
 
 let ctx = null;
 let master = null;
@@ -20,8 +20,8 @@ let muted = false;
 
 /* --- 背景音乐（雪夜钢琴纯音乐，文件放在站点根目录） --- */
 const BGM_URL = './bgm-winter.mp3?v=1';
-const BGM_INTRO_LEVEL = 0.15;   // 开场阶段压低，给音效点让路
-const BGM_LEVEL = 0.34;         // 成树之后抬起来的常态音量
+const BGM_INTRO_LEVEL = 0.30;   // 开场阶段压低，给音效点让路
+const BGM_LEVEL = 0.58;         // 成树之后抬起来的常态音量
 let bgmEl = null;
 let bgmGain = null;
 let bgmNode = null;
