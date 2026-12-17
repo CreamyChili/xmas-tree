@@ -202,7 +202,7 @@ export function initIntro({ star, onDone }) {
     STATE.introPlaying = true;
 }
 
-const TRAIL_COUNT = 16;
+const TRAIL_COUNT = 22;
 let starTrail = null;
 const trailPts = [];
 
@@ -246,8 +246,8 @@ function updateStarTrail(active, strength) {
         const k = i / (TRAIL_COUNT - 1);
         sprite.visible = true;
         sprite.position.copy(pt);
-        sprite.material.opacity = (1 - k) * (1 - k) * 0.55 * strength;
-        sprite.scale.setScalar(1.5 - k * 1.05);
+        sprite.material.opacity = (1 - k) * (1 - k) * 0.78 * strength;
+        sprite.scale.setScalar(2.2 - k * 1.5);
     });
 }
 
