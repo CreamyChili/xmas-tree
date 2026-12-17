@@ -5,9 +5,9 @@
  * 整个星盘只有 2 个 draw call，不跟树抢 GPU。
  */
 import * as THREE from 'three';
-import { CONFIG } from './config.js';
-import { scene, clock } from './scene.js';
-import { createGlowTexture } from './utils.js';
+import { CONFIG } from './config.js?v=8';
+import { scene, clock } from './scene.js?v=8';
+import { createGlowTexture } from './utils.js?v=8';
 
 let points = null;
 let disc = null;

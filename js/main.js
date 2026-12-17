@@ -4,20 +4,20 @@
  * 开场是一段固定分镜的长镜头（礼盒 → 喷发 → 螺旋 → 成树 → 点星），
  * 期间粒子由 intro.js 接管；动画结束、或者用户随手点一下，就交给正常交互。
  */
-import { CONFIG, STATE, applyQuality } from './config.js';
-import { initScene, composer, controls, mainGroup, clock } from './scene.js';
-import { createTree, createDust, updateStar, getStar } from './tree.js';
-import { createSnow, updateSnow } from './snow.js';
-import { createGalaxy, updateGalaxy } from './galaxy.js';
-import { createBackdrop, updateBackdrop } from './fireworks.js';
-import { initPhotos, loadInitialPhotos } from './photos.js';
-import { updateParticles } from './particle.js';
-import { initGestures } from './gestures.js';
-import { initUI, hideLoader, setStatus, startLetter, whenOnboardingClosed } from './ui.js';
-import { initDemo, isDemoMode, updateDemo } from './demo.js';
-import { initIntro, updateIntro, isIntroPlaying, skipIntro, revealProgress, startIntro, introTime } from './intro.js';
-import { initAudio, unlockAudio, updateIntroSound } from './audio.js';
-import { particleSystem } from './particle.js';
+import { CONFIG, STATE, applyQuality } from './config.js?v=8';
+import { initScene, composer, controls, mainGroup, clock } from './scene.js?v=8';
+import { createTree, createDust, updateStar, getStar } from './tree.js?v=8';
+import { createSnow, updateSnow } from './snow.js?v=8';
+import { createGalaxy, updateGalaxy } from './galaxy.js?v=8';
+import { createBackdrop, updateBackdrop } from './fireworks.js?v=8';
+import { initPhotos, loadInitialPhotos } from './photos.js?v=8';
+import { updateParticles } from './particle.js?v=8';
+import { initGestures } from './gestures.js?v=8';
+import { initUI, hideLoader, setStatus, startLetter, whenOnboardingClosed } from './ui.js?v=8';
+import { initDemo, isDemoMode, updateDemo } from './demo.js?v=8';
+import { initIntro, updateIntro, isIntroPlaying, skipIntro, revealProgress, startIntro, introTime } from './intro.js?v=8';
+import { initAudio, unlockAudio, updateIntroSound } from './audio.js?v=8';
+import { particleSystem } from './particle.js?v=8';
 
 function boot() {
     const tier = applyQuality();
