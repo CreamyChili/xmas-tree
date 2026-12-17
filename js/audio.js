@@ -8,7 +8,7 @@
  *
  * 浏览器要求先有用户手势才能出声，所以音频上下文在点「点亮」那一下解锁。
  */
-import { PHASES } from './intro.js?v=13';
+import { PHASES } from './intro.js?v=14';
 
 let ctx = null;
 let master = null;
@@ -47,10 +47,16 @@ export function initAudio() {
 
 /* ---------------- 背景音乐 ---------------- */
 /*
- * 手机上（尤其微信内置浏览器）用 Web Audio 的 MediaElementSource 接管
- * <audio> 很容易卡顿甚至没声，所以背景音乐直接走 <audio> 元素自己的输出，
- * 音量用 element.volume 平滑过渡；Web Audio 只负责合成音效。
+ * 手机 / iPad（尤其微信内置浏览器）对 <audio> 的限制很多：
+ *   · 必须先经过一次用户手势，否则 play() 会被静默拒绝；
+ *   · 微信里还要等 WeixinJSBridge 就绪；
+ *   · iOS 上 element.volume 有时不生效，靠定时器从 0 淡入就可能永远没声。
+ * 所以这里不做长淡入：直接给目标音量；任意首次触摸先"静音预播"一次拿到播放权限；
+ * 点「点亮」再开声；万一还是没播起来，浮一个按钮让她点一下。
  */
+
+let bgmPrimed = false;
+let bgmHintEl = null;
 
 function preloadBgm() {
     if (bgmEl) return;
@@ -58,12 +64,11 @@ function preloadBgm() {
     if (!bgmEl) {
         bgmEl = new Audio();
         bgmEl.src = BGM_URL;
-        bgmEl.loop = true;
-        bgmEl.preload = 'auto';
         bgmEl.setAttribute('playsinline', '');
     }
     bgmEl.loop = true;
-    bgmEl.volume = bgmLevel;
+    bgmEl.preload = 'auto';
+    bgmEl.volume = BGM_INTRO_LEVEL;
     bgmEl.addEventListener('canplay', () => {
         if (bgmShouldPlay && !muted && bgmEl.paused) tryPlayBgm();
     });
@@ -73,19 +78,47 @@ function preloadBgm() {
     bindMobileUnlock();
 }
 
-/** 微信 / iOS 需要在 WeixinJSBridge 就绪后才允许出声 */
+/** 微信 / iOS：抢先拿播放权限 */
 function bindMobileUnlock() {
-    const retry = () => { if (bgmShouldPlay) tryPlayBgm(); };
-    document.addEventListener('WeixinJSBridgeReady', retry, false);
-    document.addEventListener('touchstart', retry, { once: true, passive: true });
-    document.addEventListener('click', retry, { once: true });
-    if (typeof window.WeixinJSBridge !== 'undefined') {
-        try { window.WeixinJSBridge.invoke('getNetworkType', {}, retry); } catch (e) { }
+    document.addEventListener('WeixinJSBridgeReady', () => {
+        wakeWechat();
+        if (bgmShouldPlay) tryPlayBgm();
+    }, false);
+    const firstTouch = () => { primeBgm(); wakeWechat(); };
+    document.addEventListener('touchstart', firstTouch, { passive: true });
+    document.addEventListener('pointerdown', firstTouch, { passive: true });
+    document.addEventListener('click', firstTouch);
+    if (typeof window.WeixinJSBridge !== 'undefined') wakeWechat();
+}
+
+/** 微信里必须先调一次 WeixinJSBridge，音频才允许出声 */
+function wakeWechat() {
+    if (typeof window.WeixinJSBridge === 'undefined') return;
+    try {
+        window.WeixinJSBridge.invoke('getNetworkType', {}, () => {
+            if (bgmShouldPlay) tryPlayBgm();
+        });
+    } catch (e) { }
+}
+
+/** 首次触摸时静音播一下，把音频权限解锁（不发出声音） */
+function primeBgm() {
+    if (bgmPrimed || !bgmEl || bgmShouldPlay) return;
+    bgmPrimed = true;
+    bgmEl.muted = true;
+    const p = bgmEl.play();
+    if (p && p.then) {
+        p.then(() => {
+            if (!bgmShouldPlay) {
+                try { bgmEl.pause(); bgmEl.currentTime = 0; } catch (e) { }
+            }
+        }).catch(() => { });
     }
 }
 
 function tryPlayBgm() {
     if (!bgmEl) return;
+    try { bgmEl.muted = muted; } catch (e) { }
     const p = bgmEl.play();
     if (p && p.catch) p.catch(() => { });
 }
@@ -94,30 +127,68 @@ function startBgm() {
     if (!bgmEl) return;
     bgmShouldPlay = true;
     bgmEl.muted = muted;
-    bgmEl.volume = 0;
+    try { bgmEl.currentTime = 0; } catch (e) { }
+    setBgmLevel(BGM_INTRO_LEVEL, 0);
     tryPlayBgm();
-    setBgmLevel(BGM_INTRO_LEVEL, 5);
+    wakeWechat();
+    // 有些环境第一次 play 会被吞掉，补两次
+    window.setTimeout(tryPlayBgm, 400);
+    window.setTimeout(() => {
+        if (!muted && bgmEl.paused) showBgmHint();
+    }, 1800);
 }
 
-/** 平滑改变背景音乐音量（直接改元素音量，手机端最稳） */
+/** 实在播不出来时，浮一个按钮，让用户点一下就出声 */
+function showBgmHint() {
+    if (bgmHintEl) return;
+    bgmHintEl = document.createElement('button');
+    bgmHintEl.type = 'button';
+    bgmHintEl.textContent = '🔊 点这里开声音';
+    bgmHintEl.style.cssText = [
+        'position:fixed', 'left:50%', 'bottom:96px', 'transform:translateX(-50%)',
+        'z-index:9999', 'padding:10px 18px', 'border-radius:999px',
+        'border:1px solid rgba(255,214,170,.6)', 'background:rgba(60,10,26,.86)',
+        'color:#ffe6c8', 'font:13px/1.2 -apple-system,sans-serif', 'letter-spacing:.05em',
+        'backdrop-filter:blur(6px)', 'cursor:pointer',
+    ].join(';');
+    bgmHintEl.addEventListener('click', () => {
+        bgmEl.muted = false;
+        setBgmLevel(bgmLevel || BGM_INTRO_LEVEL, 0);
+        tryPlayBgm();
+        wakeWechat();
+        window.setTimeout(() => {
+            if (!bgmEl.paused) { bgmHintEl.remove(); bgmHintEl = null; }
+        }, 600);
+    });
+    document.body.appendChild(bgmHintEl);
+    // 自己恢复播放了就撤掉提示
+    window.setTimeout(() => {
+        if (bgmHintEl && !bgmEl.paused) { bgmHintEl.remove(); bgmHintEl = null; }
+    }, 12000);
+}
+
+/** 改变背景音乐音量：0 秒就是直接给值，别用淡入，iOS 上更稳 */
 function setBgmLevel(level, seconds) {
     bgmLevel = level;
     if (!bgmEl) return;
     const target = muted ? 0 : level;
+    if (bgmFadeTimer) { window.cancelAnimationFrame(bgmFadeTimer); bgmFadeTimer = null; }
+    if (!seconds) {
+        bgmEl.volume = Math.min(1, Math.max(0, target));
+        return;
+    }
     const from = bgmEl.volume;
-    if (bgmFadeTimer) { window.clearInterval(bgmFadeTimer); bgmFadeTimer = null; }
-    const steps = Math.max(4, Math.round(seconds * 20));
-    let i = 0;
-    bgmFadeTimer = window.setInterval(() => {
-        i++;
-        const k = i / steps;
+    const t0 = performance.now();
+    const dur = seconds * 1000;
+    const step = () => {
+        const k = Math.min(1, (performance.now() - t0) / dur);
         bgmEl.volume = Math.min(1, Math.max(0, from + (target - from) * k));
-        if (i >= steps) {
-            window.clearInterval(bgmFadeTimer);
-            bgmFadeTimer = null;
-            if (bgmShouldPlay && !muted && bgmEl.paused) tryPlayBgm();
-        }
-    }, 50);
+        if (k < 1) bgmFadeTimer = window.requestAnimationFrame(step);
+        else bgmFadeTimer = null;
+    };
+    bgmFadeTimer = window.requestAnimationFrame(step);
+    // rAF 被节流时兜底
+    window.setTimeout(() => { bgmEl.volume = Math.min(1, Math.max(0, target)); }, dur + 120);
 }
 
 function ensureContext() {
