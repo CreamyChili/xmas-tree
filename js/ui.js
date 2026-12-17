@@ -1,11 +1,11 @@
 /**
  * 界面：加载遮罩、上传按钮、首次引导、保存图片、快捷键、状态条。
  */
-import { STATE } from './config.js?v=15';
-import { handleImageUpload } from './photos.js?v=15';
-import { saveImage } from './capture.js?v=15';
-import { isDemoMode } from './demo.js?v=15';
-import { playLetterCue } from './audio.js?v=15';
+import { STATE } from './config.js?v=16';
+import { handleImageUpload } from './photos.js?v=16';
+import { saveImage } from './capture.js?v=16';
+import { isDemoMode } from './demo.js?v=16';
+import { playLetterCue } from './audio.js?v=16';
 
 const SEEN_KEY = 'grand-luxury-tree:onboarded';
 
@@ -199,7 +199,8 @@ export function startLetter() {
     document.body.classList.add('letter-in');
     playLetterCue();
 
-    [title, note].forEach(splitIntoChars);
+    splitIntoChars(title, true);   // 标题拆到单个字母，才有逐字浮现的感觉
+    splitIntoChars(note);          // 信里的英文单词不拆开，免得断行难看
 
     // 关键一步：先把拆好的字按 opacity:0 渲染一帧，再挂 is-in。
     // 如果在同一个任务里拆字 + 加类，浏览器还没算过初始样式，没有「起始值」，
@@ -239,8 +240,8 @@ function applyReveal(title, note) {
     setTimeout(() => all.forEach((el) => { el.style.willChange = 'auto'; }), (t + 1.4) * 1000);
 }
 
-/** 中文一个字一个 span；英文单词整块一个 span，免得被拆到两行 */
-function splitIntoChars(root) {
+/** 中文一个字一个 span；英文默认按单词整块，标题可以按字母逐字 */
+function splitIntoChars(root, perLetter = false) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const textNodes = [];
     while (walker.nextNode()) textNodes.push(walker.currentNode);
@@ -262,18 +263,23 @@ function splitIntoChars(root) {
             frag.appendChild(span);
         };
 
-        // 把连续的拉丁字母/数字当成一个整体（Merry、Christmas、2026）
-        let buf = '';
-        for (const ch of text) {
-            if (/[A-Za-z0-9'’]/.test(ch)) {
-                buf += ch;
-            } else {
-                push(buf);
-                buf = '';
-                push(ch);
+        if (perLetter) {
+            // 标题：一个字母一个 span，"Merry Christmas" 才能一个字一个字亮起来
+            Array.from(text).forEach((ch) => push(ch));
+        } else {
+            // 信里的英文单词整块一个 span（2026、Christmas 不被拆到两行）
+            let buf = '';
+            for (const ch of text) {
+                if (/[A-Za-z0-9'’]/.test(ch)) {
+                    buf += ch;
+                } else {
+                    push(buf);
+                    buf = '';
+                    push(ch);
+                }
             }
+            push(buf);
         }
-        push(buf);
 
         node.parentNode.replaceChild(frag, node);
     });

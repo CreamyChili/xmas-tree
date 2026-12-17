@@ -14,9 +14,9 @@
  * 这样 2300 颗粒子依旧只有个位数 draw call。
  */
 import * as THREE from 'three';
-import { CONFIG, STATE } from './config.js?v=15';
-import { mainGroup } from './scene.js?v=15';
-import { createGlowTexture } from './utils.js?v=15';
+import { CONFIG, STATE } from './config.js?v=16';
+import { mainGroup } from './scene.js?v=16';
+import { createGlowTexture } from './utils.js?v=16';
 
 /** 礼盒停在树根的高度上，开场时略微偏上，让它在画面中下部而不是贴着屏幕底 */
 const BOX_Y = -2.6;
