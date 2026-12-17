@@ -8,7 +8,7 @@
  *
  * 浏览器要求先有用户手势才能出声，所以音频上下文在点「点亮」那一下解锁。
  */
-import { PHASES } from './intro.js?v=14';
+import { PHASES } from './intro.js?v=15';
 
 let ctx = null;
 let master = null;

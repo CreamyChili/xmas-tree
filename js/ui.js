@@ -1,11 +1,11 @@
 /**
  * 界面：加载遮罩、上传按钮、首次引导、保存图片、快捷键、状态条。
  */
-import { STATE } from './config.js?v=14';
-import { handleImageUpload } from './photos.js?v=14';
-import { saveImage } from './capture.js?v=14';
-import { isDemoMode } from './demo.js?v=14';
-import { playLetterCue } from './audio.js?v=14';
+import { STATE } from './config.js?v=15';
+import { handleImageUpload } from './photos.js?v=15';
+import { saveImage } from './capture.js?v=15';
+import { isDemoMode } from './demo.js?v=15';
+import { playLetterCue } from './audio.js?v=15';
 
 const SEEN_KEY = 'grand-luxury-tree:onboarded';
 
@@ -216,21 +216,21 @@ function applyReveal(title, note) {
     const titleChars = Array.from(title.querySelectorAll('.reveal-char'));
     const noteChars = Array.from(note.querySelectorAll('.reveal-char'));
 
-    // 标题先来，一个字 0.075 秒
-    const TITLE_START = 0.2;
-    const TITLE_STEP = 0.075;
+    // 标题先来，一个字 0.055 秒：比"逐字"快一点，避免长时间半透明叠在一起像重影
+    const TITLE_START = 0.15;
+    const TITLE_STEP = 0.055;
     titleChars.forEach((el, i) => {
         el.style.transitionDelay = `${(TITLE_START + i * TITLE_STEP).toFixed(3)}s`;
         el.classList.add('is-in');
     });
 
-    // 信紧跟其后，一个字 0.055 秒，标点稍微快一点，读起来有呼吸
-    const noteStart = TITLE_START + titleChars.length * TITLE_STEP + 0.35;
+    // 信紧跟其后，一个字 0.045 秒，标点稍微快一点，读起来有呼吸
+    const noteStart = TITLE_START + titleChars.length * TITLE_STEP + 0.3;
     let t = noteStart;
     noteChars.forEach((el) => {
         el.style.transitionDelay = `${t.toFixed(3)}s`;
         el.classList.add('is-in');
-        t += /[，。！、：；,.!?]/.test(el.textContent) ? 0.03 : 0.058;
+        t += /[，。！、：；,.!?]/.test(el.textContent) ? 0.025 : 0.045;
     });
 
     const all = titleChars.concat(noteChars);
