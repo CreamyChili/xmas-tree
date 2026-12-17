@@ -35,9 +35,10 @@ export function createTree() {
         gold: new THREE.MeshStandardMaterial({
             color: CONFIG.colors.champagneGold,
             metalness: 1.0, roughness: 0.1,
-            // 金尘要真的"亮"：自发光用暖金而不是暗棕金，强度压到 Bloom 阈值之上，
-            // 后期那层辉光才会在这几十颗金点上炸开一小团光，而不是只反一点环境光
-            emissive: 0xffb648, emissiveIntensity: 1.5,
+            // 金尘要"亮"但不能"发白"：自发光用饱和的琥珀金，
+            // 强度控制在刚够擦过 Bloom 阈值的程度 —— 太高会被 Reinhard 色调映射推成奶白，
+            // 满树金点就成了一层粉笔灰，反而失去金色
+            emissive: 0xffab3d, emissiveIntensity: 1.0,
             envMapIntensity: 2.2,
         }),
         gem: new THREE.MeshStandardMaterial({
@@ -131,11 +132,11 @@ export function updateStar() {
         starGlow.scale.setScalar(pulse);
     }
 
-    // 满树的香槟金尘慢慢呼吸：亮度在 1.25~1.8 之间来回，
+    // 满树的香槟金尘慢慢呼吸：亮度在 0.9~1.2 之间来回，
     // 金光跟着一亮一暗，整棵树才是"活"的，而不是一片静止的金粉
     if (goldMat) {
         const shimmer = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 1.15 + 1.2);
-        goldMat.emissiveIntensity = 1.25 + 0.55 * shimmer;
+        goldMat.emissiveIntensity = 0.9 + 0.3 * shimmer;
     }
 }
 
