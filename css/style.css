@@ -68,19 +68,21 @@ body {
 }
 
 h1 {
-    color: #fceea7;
+    /*
+     * 标题不用 gradient + background-clip:text —— 一旦文字被拆成一个个 span，
+     * Safari（iPad / iPhone）会在拆分那一帧把整行渐变再画一遍，看起来就是
+     * "整行标题重影闪一下"。纯色金字 + 辉光，视觉差别很小，各端都不会重影。
+     */
+    color: #ffe9a8;
     font-size: clamp(28px, 6vw, 56px);
     margin: 0;
     font-weight: 400;
     letter-spacing: 6px;
-    text-shadow: 0 0 50px rgba(252, 238, 167, 0.6);
-    background: linear-gradient(to bottom, #fff, #eebb66);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
+    text-shadow: 0 0 50px rgba(252, 238, 167, 0.45);
     font-family: 'Cinzel', 'Times New Roman', serif;
-    opacity: 0.9;
+    opacity: 0.95;
     text-align: center;
+    -webkit-font-smoothing: antialiased;
 }
 
 /* ============ 控制按钮 ============ */
@@ -587,23 +589,10 @@ h1,
     opacity: 0;
     transform: translateY(10px);
     text-shadow: none;
-    will-change: opacity, transform;
     transition:
         opacity 0.7s cubic-bezier(0.22, 0.61, 0.36, 1),
         transform 0.7s cubic-bezier(0.22, 0.61, 0.36, 1),
         text-shadow 0.7s ease;
-}
-
-/*
- * 标题原本是整个 h1 用渐变「浇」在字上（background-clip: text）。
- * 一旦把字拆成 span，渐变还留在 h1 上，子 span 就成了透明字，
- * 屏幕上只剩一团发光阴影 —— 所以每个字自己把渐变接过来。
- */
-h1 .reveal-char {
-    background-image: inherit;
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
 }
 
 .reveal-char.is-in {
