@@ -2,9 +2,9 @@
  * 飘雪。挂在 scene 而非 mainGroup 上，所以树旋转时雪不会跟着转。
  */
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=8';
-import { scene, clock } from './scene.js?v=8';
-import { createSnowflakeTexture } from './utils.js?v=8';
+import { CONFIG } from './config.js?v=9';
+import { scene, clock } from './scene.js?v=9';
+import { createSnowflakeTexture } from './utils.js?v=9';
 
 const AREA = { x: 100, y: 60, z: 60 };
 const RESET_BELOW = -30;

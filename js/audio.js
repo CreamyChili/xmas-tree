@@ -8,7 +8,7 @@
  *
  * 浏览器要求先有用户手势才能出声，所以音频上下文在点「点亮」那一下解锁。
  */
-import { PHASES } from './intro.js?v=8';
+import { PHASES } from './intro.js?v=9';
 
 let ctx = null;
 let master = null;
@@ -18,6 +18,15 @@ let noiseBuffer = null;
 let unlocked = false;
 let muted = false;
 
+/* --- 背景音乐（雪夜钢琴纯音乐，文件放在站点根目录） --- */
+const BGM_URL = './bgm-winter.m4a?v=1';
+const BGM_INTRO_LEVEL = 0.15;   // 开场阶段压低，给音效点让路
+const BGM_LEVEL = 0.34;         // 成树之后抬起来的常态音量
+let bgmEl = null;
+let bgmGain = null;
+let bgmNode = null;
+let bgmLevel = 0;
+
 /** 已经放过的节点，避免同一拍重复触发 */
 const fired = new Set();
 
@@ -25,6 +34,7 @@ const fired = new Set();
 const MASTER_LEVEL = 0.62;
 
 export function initAudio() {
+    preloadBgm();
     const btn = document.getElementById('sound-btn');
     if (btn) {
         btn.addEventListener('click', () => {
@@ -33,6 +43,44 @@ export function initAudio() {
             btn.textContent = muted ? 'Sound Off' : 'Sound On';
         });
     }
+}
+
+/* ---------------- 背景音乐 ---------------- */
+
+function preloadBgm() {
+    if (bgmEl) return;
+    bgmEl = new Audio();
+    bgmEl.src = BGM_URL;
+    bgmEl.loop = true;
+    bgmEl.preload = 'auto';
+    bgmEl.volume = 1;
+}
+
+function startBgm() {
+    if (!ctx || !bgmEl) return;
+    if (!bgmNode) {
+        try {
+            bgmNode = ctx.createMediaElementSource(bgmEl);
+        } catch (e) {
+            return;
+        }
+        bgmGain = ctx.createGain();
+        bgmGain.gain.value = 0;
+        bgmNode.connect(bgmGain);
+        bgmGain.connect(ctx.destination);
+    }
+    const p = bgmEl.play();
+    if (p && p.catch) p.catch(() => { });
+    setBgmLevel(BGM_INTRO_LEVEL, 5);
+}
+
+/** 平滑改变背景音乐音量 */
+function setBgmLevel(level, seconds) {
+    bgmLevel = level;
+    if (!bgmGain || !ctx) return;
+    const now = ctx.currentTime;
+    bgmGain.gain.cancelScheduledValues(now);
+    bgmGain.gain.setTargetAtTime(muted ? 0 : level, now, Math.max(0.05, seconds / 3));
 }
 
 function ensureContext() {
@@ -66,6 +114,7 @@ export function unlockAudio() {
     if (!unlocked) {
         unlocked = true;
         startAmbient();
+        startBgm();
     }
 }
 
@@ -74,6 +123,10 @@ export function setMuted(value) {
     if (master && ctx) {
         master.gain.cancelScheduledValues(ctx.currentTime);
         master.gain.setTargetAtTime(muted ? 0 : MASTER_LEVEL, ctx.currentTime, 0.15);
+    }
+    if (bgmGain && ctx) {
+        bgmGain.gain.cancelScheduledValues(ctx.currentTime);
+        bgmGain.gain.setTargetAtTime(muted ? 0 : bgmLevel, ctx.currentTime, 0.15);
     }
 }
 
@@ -211,7 +264,7 @@ function startAmbient() {
 
     ambientGain = ctx.createGain();
     ambientGain.gain.setValueAtTime(0, ctx.currentTime);
-    ambientGain.gain.linearRampToValueAtTime(0.05, ctx.currentTime + 4);
+    ambientGain.gain.linearRampToValueAtTime(0.028, ctx.currentTime + 4);
 
     src.connect(lp);
     lp.connect(ambientGain);
@@ -223,11 +276,11 @@ function startAmbient() {
     const tick = () => {
         if (!muted && ctx) {
             const pool = [N.A5, N.C6, N.E6, N.G6, N.D6];
-            bell(pool[Math.floor(Math.random() * pool.length)], 0, 2.2, 0.05, 'sine', 6);
+            bell(pool[Math.floor(Math.random() * pool.length)], 0, 2.2, 0.028, 'sine', 6);
         }
-        bellTimer = window.setTimeout(tick, 6000 + Math.random() * 8000);
+        bellTimer = window.setTimeout(tick, 9000 + Math.random() * 10000);
     };
-    bellTimer = window.setTimeout(tick, 5000);
+    bellTimer = window.setTimeout(tick, 8000);
 }
 
 /* ---------------- 开场配乐点 ---------------- */
@@ -301,6 +354,9 @@ export function updateIntroSound(t, playing) {
         bell(N.A4, 0, 3.0, 0.1);
         whoosh(0, 0.9, 1200, 5200, 0.07, 1.6);
     });
+
+    // 树顶定住之后，把背景音乐缓缓抬到常态音量
+    hit('bgmLift', t >= PHASES.star[1], () => setBgmLevel(BGM_LEVEL, 8));
 }
 
 function chargeDur() {
