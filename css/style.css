@@ -573,21 +573,25 @@ body:not(.letter-in) #love-note {
 
 h1,
 #love-note {
-    transition: opacity 0.6s ease;
+    transition: opacity 0.35s ease;
 }
 
-/* 拆成单字后先藏起来，树顶点亮后再统一加 .is-in，靠 transition-delay 错峰 */
+/*
+ * 拆成单字后先藏起来，树顶点亮后再统一加 .is-in，靠 transition-delay 错峰。
+ * 这里刻意不用 filter: blur()——在 iOS / Safari 上，给 background-clip:text 的
+ * 元素套 filter 会渲染出一块模糊的"重影"，看起来像整行标题闪了一下第二份。
+ * 只用位移 + 淡入 + 温和辉光，各端都干净。
+ */
 .reveal-char {
     display: inline-block;
     opacity: 0;
-    transform: translateY(14px) scale(0.9);
-    filter: blur(10px);
-    will-change: opacity, transform, filter;
+    transform: translateY(10px);
+    text-shadow: none;
+    will-change: opacity, transform;
     transition:
-        opacity 1.05s cubic-bezier(0.22, 0.61, 0.36, 1),
-        transform 1.05s cubic-bezier(0.22, 0.61, 0.36, 1),
-        filter 1.05s cubic-bezier(0.22, 0.61, 0.36, 1),
-        text-shadow 1.05s ease;
+        opacity 0.7s cubic-bezier(0.22, 0.61, 0.36, 1),
+        transform 0.7s cubic-bezier(0.22, 0.61, 0.36, 1),
+        text-shadow 0.7s ease;
 }
 
 /*
@@ -604,16 +608,14 @@ h1 .reveal-char {
 
 .reveal-char.is-in {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
-    text-shadow: 0 0 18px rgba(255, 154, 200, 0.9), 0 0 34px rgba(242, 196, 109, 0.35);
+    transform: none;
+    text-shadow: 0 0 14px rgba(255, 154, 200, 0.55), 0 0 26px rgba(242, 196, 109, 0.25);
 }
 
 @media (prefers-reduced-motion: reduce) {
     .reveal-char {
         opacity: 1;
         transform: none;
-        filter: none;
         transition: none;
     }
 }
