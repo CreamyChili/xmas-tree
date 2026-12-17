@@ -671,11 +671,12 @@ function animateBox() {
         burstGlow.scale.setScalar(0.4 + burstU * 4.6);
     }
 
-    // 炸开之后礼盒沉回树根并淡出，把舞台让给树和星盘
-    if (t > PHASES.burst[1]) {
-        const k = clamp01((t - PHASES.burst[1]) / 1.6);
-        boxGroup.position.y = BOX_Y - k * 8.2;
-        boxGroup.scale.setScalar((1 - k * 0.55) * BOX_SCALE);
+    // 心一成形，礼盒就散：一边往下沉、一边缩、透明度归零，
+    // 等星尘炸开时画面里只剩那颗心和星盘，盒子不再挡在下面
+    if (t >= PHASES.heartForm[1]) {
+        const k = clamp01((t - PHASES.heartForm[1]) / 0.6);
+        boxGroup.position.y = BOX_Y - k * 3.2;
+        boxGroup.scale.setScalar((1 - k * 0.38) * BOX_SCALE);
         boxMats.forEach((m) => { m.opacity = 1 - k; });
         if (innerGlow) innerGlow.material.opacity *= 1 - k;
         if (innerLight) innerLight.intensity *= 1 - k;
