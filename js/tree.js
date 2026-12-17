@@ -16,6 +16,8 @@ import { createGlowTexture } from './utils.js';
 
 let star = null;
 let starGlow = null;
+let goldMat = null;
+let appleMat = null;
 
 export function createTree() {
     const geo = {
@@ -32,9 +34,11 @@ export function createTree() {
         }),
         gold: new THREE.MeshStandardMaterial({
             color: CONFIG.colors.champagneGold,
-            metalness: 1.0, roughness: 0.12,
-            emissive: 0x8a5f16, emissiveIntensity: 0.75,
-            envMapIntensity: 2.0,
+            metalness: 1.0, roughness: 0.1,
+            // 金尘要真的"亮"：自发光用暖金而不是暗棕金，强度压到 Bloom 阈值之上，
+            // 后期那层辉光才会在这几十颗金点上炸开一小团光，而不是只反一点环境光
+            emissive: 0xffb648, emissiveIntensity: 1.5,
+            envMapIntensity: 2.2,
         }),
         gem: new THREE.MeshStandardMaterial({
             color: 0xffd9ec,
@@ -47,6 +51,9 @@ export function createTree() {
             emissive: 0x6e0018, emissiveIntensity: 0.8,
         }),
     };
+
+    goldMat = mat.gold;
+    appleMat = mat.apple;
 
     // 权重：几乎全是星尘，只在枝头挂几颗小苹果点缀。
     // 装饰物再好看也是陪衬 —— 一多就把整棵树变成一堆果子，星尘的通透感全没了。
@@ -122,6 +129,13 @@ export function updateStar() {
     if (starGlow) {
         const pulse = 1 + 0.12 * Math.sin(clock.elapsedTime * 1.6 + 0.8);
         starGlow.scale.setScalar(pulse);
+    }
+
+    // 满树的香槟金尘慢慢呼吸：亮度在 1.25~1.8 之间来回，
+    // 金光跟着一亮一暗，整棵树才是"活"的，而不是一片静止的金粉
+    if (goldMat) {
+        const shimmer = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 1.15 + 1.2);
+        goldMat.emissiveIntensity = 1.25 + 0.55 * shimmer;
     }
 }
 
