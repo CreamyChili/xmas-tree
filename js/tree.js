@@ -9,7 +9,7 @@
  * 再往 kinds 里加一行（weight 是出现概率，别超过 0.01 太多）。
  */
 import * as THREE from 'three';
-import { CONFIG } from './config.js';
+import { CONFIG, STATE } from './config.js';
 import { mainGroup, camera, clock } from './scene.js';
 import { Particle, particleSystem, registerInstancedMesh } from './particle.js';
 import { createGlowTexture } from './utils.js';
@@ -123,6 +123,10 @@ export function updateStar() {
     if (!star) return;
 
     star.lookAt(camera.position);
+
+    // 开场期间星星的亮度、光冠和位置都由 intro.js 的星轨镜头接管，
+    // 这里只管让它始终正对镜头，别再拿常态呼吸去覆盖它
+    if (STATE.introPlaying) return;
 
     // 轻微的明暗呼吸，让树顶不至于死板
     star.material.emissiveIntensity = 1.05 + 0.35 * Math.sin(clock.elapsedTime * 1.6);

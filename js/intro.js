@@ -32,6 +32,12 @@ const GALAXY_Y = CONFIG.galaxy.y + 0.7;
 /** 螺旋收口的高度：树顶稍下方，之后由收束阶段撒成树冠 */
 const APEX_Y = 11.2;
 
+/** 树顶星起飞的位置与起始角度：从星盘外圈斜后方起步，顺时针盘上 2.4 圈 */
+const STAR_A0 = -Math.PI * 0.35;
+const STAR_R0 = 11;
+/** 星星最终悬停的高度，和 tree.js 里 treeHeight/2 + 1.2 保持一致 */
+const STAR_Y = CONFIG.particles.treeHeight / 2 + 1.2;
+
 /** 礼盒整体放大一点，才能在一整屏里当主角 */
 const BOX_SCALE = 3.6;
 
@@ -55,6 +61,7 @@ let innerGlow = null;
 let burstGlow = null;
 let innerLight = null;
 let starMesh = null;
+let starHalo = null;
 let heartGlow = null;
 let onFinish = null;
 let finished = false;
@@ -164,6 +171,8 @@ export function initIntro({ star, onDone }) {
     if (starMesh) {
         starMesh.visible = false;
         starMesh.scale.setScalar(0.001);
+        starHalo = starMesh.children.find((c) => c.isSprite) || null;
+        if (starHalo) starHalo.material.opacity = 0;
     }
 
     boxGroup = createGiftBox();
@@ -185,7 +194,61 @@ export function initIntro({ star, onDone }) {
     heartGlow.visible = false;
     mainGroup.add(heartGlow);
 
+    // 树顶星的光迹：一串跟随它位置、逐级变淡的光点，
+    // 星星顺时针盘上树的时候拖出一条尾巴，落顶之后由它自己撑住光冠
+    starTrail = createStarTrail();
+    mainGroup.add(starTrail);
+
     STATE.introPlaying = true;
+}
+
+const TRAIL_COUNT = 16;
+let starTrail = null;
+const trailPts = [];
+
+/** 星星尾迹的采样点：每帧把星的位置塞进队首，越靠后越淡、越小 */
+function createStarTrail() {
+    const group = new THREE.Group();
+    const tex = createGlowTexture();
+    for (let i = 0; i < TRAIL_COUNT; i++) {
+        const sprite = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+                map: tex,
+                color: 0xffd9a4,
+                transparent: true,
+                opacity: 0,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+            })
+        );
+        sprite.visible = false;
+        group.add(sprite);
+    }
+    group.visible = false;
+    return group;
+}
+
+function updateStarTrail(active, strength) {
+    if (!starTrail || !starMesh) return;
+
+    if (!active) {
+        starTrail.visible = false;
+        return;
+    }
+
+    starTrail.visible = true;
+    trailPts.unshift(starMesh.position.clone());
+    if (trailPts.length > TRAIL_COUNT) trailPts.length = TRAIL_COUNT;
+
+    starTrail.children.forEach((sprite, i) => {
+        const pt = trailPts[i];
+        if (!pt) { sprite.visible = false; return; }
+        const k = i / (TRAIL_COUNT - 1);
+        sprite.visible = true;
+        sprite.position.copy(pt);
+        sprite.material.opacity = (1 - k) * (1 - k) * 0.55 * strength;
+        sprite.scale.setScalar(1.5 - k * 1.05);
+    });
 }
 
 /** 真正开演。initIntro 只是把礼盒摆好，等首次引导关掉再从这里拨动时间轴 */
@@ -504,6 +567,7 @@ function finish() {
 
     if (boxGroup) boxGroup.visible = false;
     if (heartGlow) heartGlow.visible = false;
+    if (starTrail) starTrail.visible = false;
     if (starMesh) {
         starMesh.visible = true;
         starMesh.scale.setScalar(1);
@@ -712,12 +776,53 @@ function animateHeartGlow() {
 function animateStar() {
     if (!starMesh) return;
 
-    const [from, to] = PHASES.star;
-    if (time < from) return;
+    // 星星从星盘外圈起飞，绕着正在长出来的树顺时针盘上去
+    const flyFrom = PHASES.spiral[0];
+    const flyTo = PHASES.spiral[1];
+    const [igniteFrom, igniteTo] = PHASES.star;
 
-    const u = clamp01((time - from) / (to - from));
+    if (time < flyFrom) return;
+
+    if (time < flyTo) {
+        // 俯视顺时针 = 角度递减；半径一路收向树顶，高度跟着树的生长爬升
+        const u = clamp01((time - flyFrom) / (flyTo - flyFrom));
+        const e = easeInOutSine(u);
+        const ang = STAR_A0 - Math.PI * 2 * 2.4 * u;
+        const rad = THREE.MathUtils.lerp(STAR_R0, 0.45, e);
+        starMesh.visible = true;
+        starMesh.position.set(Math.cos(ang) * rad, THREE.MathUtils.lerp(GALAXY_Y + 1.2, STAR_Y, e), Math.sin(ang) * rad);
+        starMesh.scale.setScalar(0.3);
+        starMesh.material.emissiveIntensity = 2.1;
+        if (starHalo) {
+            starHalo.material.opacity = 0.42;
+            starHalo.scale.setScalar(2.6);
+        }
+        updateStarTrail(true, 1);
+        return;
+    }
+
+    // 到顶之后停住，尾巴再拖一小段就收干净
+    starMesh.position.set(0, STAR_Y, 0);
+    updateStarTrail(time < flyTo + 0.5, Math.max(0, 1 - (time - flyTo) / 0.5));
+
+    if (time < igniteFrom) {
+        starMesh.visible = true;
+        starMesh.scale.setScalar(0.3 + 0.12 * Math.sin(time * 6));
+        starMesh.material.emissiveIntensity = 2.1;
+        if (starHalo) {
+            starHalo.material.opacity = 0.5;
+            starHalo.scale.setScalar(3);
+        }
+        return;
+    }
+
+    const u = clamp01((time - igniteFrom) / (igniteTo - igniteFrom));
     starMesh.visible = true;
-    starMesh.scale.setScalar(0.001 + 0.999 * easeOutBack(u));
+    starMesh.scale.setScalar(0.34 + 0.66 * easeOutBack(u));
+    if (starHalo) {
+        starHalo.material.opacity = 0.75 + 0.2 * Math.max(0, 1 - u * 2);
+        starHalo.scale.setScalar(3 + 4.5 * easeOutCubic(u));
+    }
 
     // 刚点亮时先闪一下，再落回常态呼吸
     const flash = Math.max(0, 1 - u * 2.2);
