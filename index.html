@@ -20,7 +20,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&display=swap">
-    <link rel="stylesheet" href="css/style.css?v=17">
+    <link rel="stylesheet" href="css/style.css?v=18">
 
     <script type="importmap">
     {
@@ -107,14 +107,16 @@
         </div>
     </div>
 
-    <div id="webcam-wrapper">
+    <div id="webcam-wrapper" class="cam-off">
         <video id="webcam" autoplay playsinline muted></video>
         <div id="debug-info">—</div>
-        <div id="status-info">Initializing…</div>
+        <div id="status-info">正在加载手势模型…</div>
+        <div id="cam-hint">✊ 握拳聚树 · 🖐 张手星云 · 🤏 捏合看照片</div>
+        <button id="cam-retry" type="button" hidden>开启摄像头</button>
     </div>
 
     <audio id="bgm" src="./bgm-winter.mp3?v=1" loop preload="auto" playsinline webkit-playsinline></audio>
 
-    <script type="module" src="js/main.js?v=17"></script>
+    <script type="module" src="js/main.js?v=18"></script>
 </body>
 </html>
