@@ -11,6 +11,11 @@ import { particleSystem } from './particle.js?v=18';
 import { setStatus, setDebug } from './ui.js?v=18';
 
 const WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
+// 国内 jsdelivr 时不时抽风，给一份 npmmirror 镜像兜底：哪个先通用哪个
+const WASM_MIRRORS = [
+    WASM_PATH,
+    'https://registry.npmmirror.com/@mediapipe/tasks-vision/0.10.3/files/wasm',
+];
 // 模型放在本站：原来吃 storage.googleapis.com，国内网络经常连不上，
 // 表现就是「手势一直不出现」。现在跟页面同一个域名，走 GitHub Pages。
 const MODEL_PATH = './models/hand_landmarker.task';
@@ -113,10 +118,14 @@ async function openCamera() {
                 clearTimeout(waiting);
             }
             video.srcObject = stream;
-            try { await video.play(); } catch (e) { /* 自动播放被拦时 loadeddata 仍会来 */ }
+            try { await video.play(); } catch (e) { /* 自动播放被拦时下面 playing 事件还会来 */ }
+            // 这里曾经只在 loadeddata 上挂一次 predictWebcam：可 await play() 之后
+            // loadeddata 往往已经错过了，识别循环再也起不来 —— 画面能动、手势全无反应。
+            // 现在直接起循环（循环内部自己等 readyState），并额外挂 playing 兜底。
+            startPredictLoop();
             if (!predictBound) {
                 predictBound = true;
-                video.addEventListener('loadeddata', predictWebcam, { once: true });
+                video.addEventListener('playing', startPredictLoop);
             }
             showCamOff(null);
             setStatus('摄像头已开启 · 伸手试试');
@@ -204,16 +213,38 @@ async function loadModel() {
 
     try {
         setStatus('摄像头已开 · 正在加载手势模型…');
-        const vision = await withTimeout(FilesetResolver.forVisionTasks(WASM_PATH), 40000);
-        handLandmarker = await withTimeout(
-            HandLandmarker.createFromOptions(vision, {
-                baseOptions: { modelAssetPath: MODEL_PATH, delegate: 'GPU' },
-                runningMode: 'VIDEO',
-                numHands: 1,
-            }),
-            40000
-        );
+        let vision = null;
+        for (const base of WASM_MIRRORS) {
+            try {
+                vision = await withTimeout(FilesetResolver.forVisionTasks(base), 15000);
+                break;
+            } catch (e) {
+                console.warn('[tree] wasm 源不可用，换下一个', base, e);
+            }
+        }
+        if (!vision) throw new Error('wasm load failed');
+
+        // GPU delegate 在部分安卓 / 老 iPad 上会直接创建失败（没有 WebGL2 或
+        // 显存不足），这时退回 CPU 只是慢一点，但手势还能用 —— 不能就这么放弃。
+        for (const delegate of ['GPU', 'CPU']) {
+            try {
+                handLandmarker = await withTimeout(
+                    HandLandmarker.createFromOptions(vision, {
+                        baseOptions: { modelAssetPath: MODEL_PATH, delegate },
+                        runningMode: 'VIDEO',
+                        numHands: 1,
+                    }),
+                    40000
+                );
+                break;
+            } catch (e) {
+                console.warn(`[tree] ${delegate} delegate 初始化失败`, e);
+            }
+        }
+        if (!handLandmarker) throw new Error('landmarker init failed');
+
         setStatus('手势已就绪 · 伸手试试');
+        startPredictLoop();
         return true;
     } catch (err) {
         modelTries++;
@@ -258,12 +289,23 @@ function showCamOff(message, withRetry) {
     setStatus(message);
 }
 
+let loopStarted = false;
+
+/** 只起一条 rAF 循环；重复调用安全（摄像头重连时不会叠出第二条）。 */
+function startPredictLoop() {
+    if (loopStarted) return;
+    loopStarted = true;
+    requestAnimationFrame(predictWebcam);
+}
+
 function predictWebcam() {
     // rAF 必须排在最前：一旦 detectForVideo 抛错（video 尚未就绪、GPU 上下文
     // 丢失、ROI 异常），循环就再也排不上队，手势会在余下的整个会话里静默失效。
     requestAnimationFrame(predictWebcam);
 
-    if (!handLandmarker || video.currentTime === lastVideoTime) return;
+    // readyState < 2（还没拿到画面数据）时别喂给 detectForVideo，否则每帧都抛错
+    if (!handLandmarker || !video || video.readyState < 2) return;
+    if (video.currentTime === lastVideoTime) return;
     lastVideoTime = video.currentTime;
 
     try {
