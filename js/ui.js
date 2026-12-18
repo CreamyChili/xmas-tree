@@ -1,11 +1,11 @@
 /**
  * 界面：加载遮罩、上传按钮、首次引导、保存图片、快捷键、状态条。
  */
-import { STATE } from './config.js?v=17';
-import { handleImageUpload } from './photos.js?v=17';
-import { saveImage } from './capture.js?v=17';
-import { isDemoMode } from './demo.js?v=17';
-import { playLetterCue } from './audio.js?v=17';
+import { STATE } from './config.js?v=18';
+import { handleImageUpload } from './photos.js?v=18';
+import { saveImage } from './capture.js?v=18';
+import { isDemoMode } from './demo.js?v=18';
+import { playLetterCue } from './audio.js?v=18';
 
 const SEEN_KEY = 'grand-luxury-tree:onboarded';
 
@@ -44,6 +44,17 @@ export function initUI() {
     document.getElementById('onboarding-close').addEventListener('click', () => toggleOnboarding(false));
 
     window.addEventListener('keydown', onKeyDown);
+
+    // 面板上的「开启摄像头」：用户点了才重试，iOS 上这一次点击就是授权所需的用户手势
+    const camRetry = document.getElementById('cam-retry');
+    if (camRetry) {
+        camRetry.addEventListener('click', (e) => {
+            e.stopPropagation();
+            camRetry.hidden = true;
+            setStatus('正在开启摄像头…');
+            window.dispatchEvent(new CustomEvent('tree:cam-retry'));
+        });
+    }
 
     giftEl = document.getElementById('gift-intro');
     const giftBtn = document.getElementById('gift-start');

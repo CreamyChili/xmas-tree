@@ -4,20 +4,20 @@
  * 开场是一段固定分镜的长镜头（礼盒 → 喷发 → 螺旋 → 成树 → 点星），
  * 期间粒子由 intro.js 接管；动画结束、或者用户随手点一下，就交给正常交互。
  */
-import { CONFIG, STATE, applyQuality } from './config.js?v=17';
-import { initScene, composer, controls, mainGroup, clock } from './scene.js?v=17';
-import { createTree, createDust, updateStar, getStar } from './tree.js?v=17';
-import { createSnow, updateSnow } from './snow.js?v=17';
-import { createGalaxy, updateGalaxy } from './galaxy.js?v=17';
-import { createBackdrop, updateBackdrop } from './fireworks.js?v=17';
-import { initPhotos, loadInitialPhotos } from './photos.js?v=17';
-import { updateParticles } from './particle.js?v=17';
-import { initGestures } from './gestures.js?v=17';
-import { initUI, hideLoader, setStatus, startLetter, whenOnboardingClosed } from './ui.js?v=17';
-import { initDemo, isDemoMode, updateDemo } from './demo.js?v=17';
-import { initIntro, updateIntro, isIntroPlaying, skipIntro, revealProgress, startIntro, introTime } from './intro.js?v=17';
-import { initAudio, unlockAudio, updateIntroSound } from './audio.js?v=17';
-import { particleSystem } from './particle.js?v=17';
+import { CONFIG, STATE, applyQuality } from './config.js?v=18';
+import { initScene, composer, controls, mainGroup, clock } from './scene.js?v=18';
+import { createTree, createDust, updateStar, getStar } from './tree.js?v=18';
+import { createSnow, updateSnow } from './snow.js?v=18';
+import { createGalaxy, updateGalaxy } from './galaxy.js?v=18';
+import { createBackdrop, updateBackdrop } from './fireworks.js?v=18';
+import { initPhotos, loadInitialPhotos } from './photos.js?v=18';
+import { updateParticles } from './particle.js?v=18';
+import { initGestures, isGestureOn } from './gestures.js?v=18';
+import { initUI, hideLoader, setStatus, startLetter, whenOnboardingClosed } from './ui.js?v=18';
+import { initDemo, isDemoMode, updateDemo } from './demo.js?v=18';
+import { initIntro, updateIntro, isIntroPlaying, skipIntro, revealProgress, startIntro, introTime } from './intro.js?v=18';
+import { initAudio, unlockAudio, updateIntroSound } from './audio.js?v=18';
+import { particleSystem } from './particle.js?v=18';
 
 function boot() {
     const tier = applyQuality();
@@ -49,6 +49,10 @@ function boot() {
             unlockAudio();
             startIntro();
             armIntroSkip();
+
+            // iOS 上 getUserMedia 更喜欢发生在用户手势里：启动时那次如果没拿到
+            // 摄像头，就借着这一次点击再要一次
+            if (!isGestureOn()) window.dispatchEvent(new CustomEvent('tree:cam-retry'));
         });
     } else {
         document.body.classList.add('letter-in');

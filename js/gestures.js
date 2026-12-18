@@ -6,13 +6,14 @@
  * 放在 init() 里且没有兜底，模型下载一失败就永远停在 loading 界面。
  */
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
-import { CONFIG, STATE } from './config.js?v=17';
-import { particleSystem } from './particle.js?v=17';
-import { setStatus, setDebug } from './ui.js?v=17';
+import { CONFIG, STATE } from './config.js?v=18';
+import { particleSystem } from './particle.js?v=18';
+import { setStatus, setDebug } from './ui.js?v=18';
 
 const WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
-const MODEL_PATH =
-    'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+// 模型放在本站：原来吃 storage.googleapis.com，国内网络经常连不上，
+// 表现就是「手势一直不出现」。现在跟页面同一个域名，走 GitHub Pages。
+const MODEL_PATH = './models/hand_landmarker.task';
 
 const MODE_LABEL = {
     TREE: '握拳 · 聚成树',
@@ -27,26 +28,57 @@ let handLandmarker = null;
 let video = null;
 let lastVideoTime = -1;
 let consecutiveErrors = 0;
+let starting = false;
+
+/** 摄像头是否真的已经在出画面（语音之外的唯一判据）。 */
+export function isGestureOn() {
+    return !!(video && video.srcObject);
+}
 
 /** @returns {Promise<boolean>} 手势是否成功启用 */
 export async function initGestures() {
-    video = document.getElementById('webcam');
-
+    // 点「开启摄像头」重试时可能连点，别同时起两次 getUserMedia
+    if (starting) return false;
+    starting = true;
     try {
-        const vision = await FilesetResolver.forVisionTasks(WASM_PATH);
-        handLandmarker = await HandLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath: MODEL_PATH, delegate: 'GPU' },
-            runningMode: 'VIDEO',
-            numHands: 1,
-        });
-    } catch (err) {
-        console.warn('[tree] 手势模型加载失败，仅鼠标模式可用', err);
-        disableWebcamUI('手势模型加载失败 · 鼠标仍可操作');
+        return await start();
+    } finally {
+        starting = false;
+    }
+}
+
+async function start() {
+    video = video || document.getElementById('webcam');
+
+    // ?nocam=1：调试或投屏时彻底关掉摄像头
+    if (new URLSearchParams(location.search).get('nocam') === '1') {
+        showCamOff('手势已关闭 · 鼠标仍可操作', false);
         return false;
     }
 
+    if (!handLandmarker) {
+        setStatus('正在加载手势模型…');
+        try {
+            // 手机流量下这个模型有几 MB，卡住不动的话用户只会看到一句"正在加载"，
+            // 所以给个上限：超过 22 秒就当失败，露出重试按钮
+            const vision = await withTimeout(FilesetResolver.forVisionTasks(WASM_PATH), 22000);
+            handLandmarker = await withTimeout(
+                HandLandmarker.createFromOptions(vision, {
+                    baseOptions: { modelAssetPath: MODEL_PATH, delegate: 'GPU' },
+                    runningMode: 'VIDEO',
+                    numHands: 1,
+                }),
+                22000
+            );
+        } catch (err) {
+            console.warn('[tree] 手势模型加载失败，仅鼠标模式可用', err);
+            showCamOff('手势模型加载失败 · 点按钮重试', true);
+            return false;
+        }
+    }
+
     if (!navigator.mediaDevices?.getUserMedia) {
-        disableWebcamUI('此浏览器不支持摄像头 · 鼠标仍可操作');
+        showCamOff('当前浏览器不支持摄像头', false);
         return false;
     }
 
@@ -56,18 +88,47 @@ export async function initGestures() {
         });
         video.srcObject = stream;
         video.addEventListener('loadeddata', predictWebcam, { once: true });
+        showCamOff(null);
         setStatus('摄像头已开启，伸手试试');
         return true;
     } catch (err) {
+        // iOS / 微信里常见：没点过授权、或者上次点了「拒绝」，这里给个能重试的按钮
         console.warn('[tree] 摄像头不可用', err);
-        disableWebcamUI('摄像头不可用 · 鼠标仍可操作');
+        showCamOff('点一下，开启手势', true);
         return false;
     }
 }
 
-function disableWebcamUI(message) {
+/** 给可能永远不 resolve 的 Promise 加个上限，避免一直停在"正在加载" */
+function withTimeout(promise, ms) {
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`timeout ${ms}ms`)), ms);
+        promise.then(
+            (v) => { clearTimeout(timer); resolve(v); },
+            (e) => { clearTimeout(timer); reject(e); }
+        );
+    });
+}
+
+/**
+ * 手势面板的两种状态：正常（小窗预览）和「关掉了」（说清楚原因 + 提供重试）。
+ * 旧版本失败时直接把整个面板 display:none —— 用户只会觉得「没有手势」，
+ * 既不知道发生了什么，也没有任何入口可以重新打开摄像头。
+ */
+function showCamOff(message, withRetry) {
     const wrapper = document.getElementById('webcam-wrapper');
-    if (wrapper) wrapper.style.display = 'none';
+    if (!wrapper) return;
+
+    if (message === null) {
+        wrapper.classList.remove('cam-off');
+        const btn = document.getElementById('cam-retry');
+        if (btn) btn.hidden = true;
+        return;
+    }
+
+    wrapper.classList.add('cam-off');
+    const btn = document.getElementById('cam-retry');
+    if (btn) btn.hidden = !withRetry;
     setStatus(message);
 }
 
@@ -100,7 +161,7 @@ function predictWebcam() {
 function processGestures(result) {
     if (!result.landmarks?.length) {
         STATE.hand.detected = false;
-        setStatus('未检测到手');
+        setStatus('未检测到手 · 试试握拳');
         setDebug('—');
         return;
     }
