@@ -608,3 +608,92 @@ h1,
         transition: none;
     }
 }
+
+/* ============ 手势面板：没开摄像头时不藏着，说清楚原因 + 给个入口 ============ */
+#webcam-wrapper.cam-off {
+    background: radial-gradient(120% 120% at 50% 0%, rgba(58, 16, 40, 0.96), rgba(14, 6, 18, 0.96));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    border: 1px dashed rgba(212, 175, 55, 0.45);
+    /* 面板本身不吃点击，但里面的按钮必须能点 */
+    pointer-events: none;
+}
+
+#webcam-wrapper.cam-off #webcam,
+#webcam-wrapper.cam-off #debug-info {
+    display: none;
+}
+
+/* 没开摄像头时，状态文字从角落挪到正中，字号放大，别再是一行被截断的小字 */
+#webcam-wrapper.cam-off #status-info {
+    position: static;
+    inset: auto;
+    padding: 0 14px;
+    background: none;
+    color: #ffe6c2;
+    font-size: 13px;
+    line-height: 1.55;
+    text-align: center;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+}
+
+#cam-hint {
+    display: none;
+    padding: 0 12px;
+    color: rgba(255, 214, 150, 0.62);
+    font-size: 11px;
+    line-height: 1.5;
+    text-align: center;
+}
+
+#webcam-wrapper.cam-off #cam-hint {
+    display: block;
+}
+
+#cam-retry {
+    padding: 8px 18px;
+    font: 500 12px/1 "Cinzel", serif;
+    letter-spacing: 0.06em;
+    color: #2a0d16;
+    background: linear-gradient(92deg, #ffd9a8, #fff4d6 45%, #ffb7c9 80%);
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    pointer-events: auto;
+}
+
+#cam-retry:hover {
+    filter: brightness(1.08);
+}
+
+@media (max-width: 720px) {
+    /* 没开摄像头时面板要放得下三行字 + 按钮，所以单独放大一点 */
+    #webcam-wrapper.cam-off {
+        width: 152px;
+        height: auto;
+        min-height: 92px;
+        padding: 10px 0;
+        box-sizing: border-box;
+    }
+
+    #webcam-wrapper.cam-off #status-info {
+        font-size: 11px;
+        padding: 0 10px;
+    }
+
+    #webcam-wrapper.cam-off #cam-hint {
+        font-size: 9.5px;
+        padding: 0 8px;
+    }
+
+    #webcam-wrapper.cam-off #cam-retry {
+        font-size: 10px;
+        padding: 6px 12px;
+    }
+}
