@@ -2,10 +2,10 @@
  * 照片：加载、做成金框拍立得、沿树身螺旋排布。
  */
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=18';
-import { mainGroup, camera } from './scene.js?v=18';
-import { Particle, particleSystem } from './particle.js?v=18';
-import { createPlaceholderTexture, createGlowTexture } from './utils.js?v=18';
+import { CONFIG } from './config.js?v=26';
+import { mainGroup, camera } from './scene.js?v=26';
+import { Particle, particleSystem } from './particle.js?v=26';
+import { createPlaceholderTexture, createGlowTexture } from './utils.js?v=26';
 
 /**
  * 黄金角。照片沿螺旋排布时只按高度算角度会退化：
@@ -24,17 +24,17 @@ const FRAME_MAT = new THREE.MeshStandardMaterial({
     metalness: 1.0,
     roughness: 0.1,
     // 相框自己带一点点辉光，配合 Bloom 就有了「发光边框」的观感
-    emissive: 0xffb347,
-    emissiveIntensity: 0.55,
+    emissive: 0xffc078,
+    emissiveIntensity: 0.38,
 });
 
 // 每张照片背后的一团柔光，让照片像浮在星尘里
 const GLOW_TEX = createGlowTexture();
 const GLOW_MAT = new THREE.MeshBasicMaterial({
     map: GLOW_TEX,
-    color: 0xffd9e8,
+    color: 0xffdca6,
     transparent: true,
-    opacity: 0.5,
+    opacity: 0.36,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
 });
@@ -62,7 +62,7 @@ function visibleHalfWidth() {
 /** 屏越窄，照片排得越靠里，也跟着缩一点，保证整张都在画面里 */
 function photoRadiusLimit() {
     const halfW = visibleHalfWidth();
-    return Math.max(3.2, Math.min(11.5, halfW * 0.8));
+    return Math.max(3.2, Math.min(11.5, halfW * 0.78));
 }
 
 function photoScale() {
@@ -191,7 +191,9 @@ export function updatePhotoLayout() {
     const h = fullH * 0.9;
     const stepY = h / photos.length;
     const maxR = photoRadiusLimit();
-    const scale = photoScale();
+    // 照片少（比如十二三张）时适当放大一点，别让树看着空
+    const densityBoost = Math.min(1.45, Math.sqrt(28 / photos.length));
+    const scale = photoScale() * densityBoost;
 
     photos.forEach((p, i) => {
         const y = -h / 2 + stepY * i + stepY / 2;

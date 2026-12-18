@@ -5,8 +5,8 @@
  * 因此不管放多少朵都还是 1 个 draw call。速度刻意放慢，只做背景，不抢主体。
  */
 import * as THREE from 'three';
-import { scene, clock } from './scene.js?v=18';
-import { createGlowTexture } from './utils.js?v=18';
+import { scene, clock } from './scene.js?v=26';
+import { createGlowTexture } from './utils.js?v=26';
 
 const SHELLS = 4;
 const SHELL_POINTS = 120;
@@ -35,7 +35,7 @@ export function createBackdrop() {
     glowFar = new THREE.Sprite(
         new THREE.SpriteMaterial({
             map: tex,
-            color: 0x7a2350,
+            color: 0x3d0a12,
             transparent: true,
             opacity: 0.55,
             blending: THREE.AdditiveBlending,
@@ -50,7 +50,7 @@ export function createBackdrop() {
     glowNear = new THREE.Sprite(
         new THREE.SpriteMaterial({
             map: tex,
-            color: 0xff6fa8,
+            color: 0xf0a24a,
             transparent: true,
             opacity: 0.16,
             blending: THREE.AdditiveBlending,

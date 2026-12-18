@@ -4,7 +4,7 @@
  * 用户把自己的照片挂上树之后，最自然的下一步就是截图分享 —— 与其让他们
  * 用系统截图拍到一堆按钮，不如直接给一张干净的、带标题的成品图。
  */
-import { composer, renderer } from './scene.js?v=18';
+import { composer, renderer } from './scene.js?v=26';
 
 const TITLE = 'Merry Christmas';
 const WATERMARK = 'github.com/Timo8848/gesture-Christmas_tree-3d_with_photo';
@@ -72,7 +72,7 @@ function drawTitle(ctx, width, height) {
 
     const gradient = ctx.createLinearGradient(0, 60 * scale, 0, 60 * scale + size);
     gradient.addColorStop(0, '#ffffff');
-    gradient.addColorStop(1, '#eebb66');
+    gradient.addColorStop(1, '#b9c6ff');
     ctx.fillStyle = gradient;
     ctx.fillText(TITLE, width / 2, (60 + 52) * scale);
 

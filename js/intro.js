@@ -14,9 +14,9 @@
  * 这样 2300 颗粒子依旧只有个位数 draw call。
  */
 import * as THREE from 'three';
-import { CONFIG, STATE } from './config.js?v=18';
-import { mainGroup } from './scene.js?v=18';
-import { createGlowTexture } from './utils.js?v=18';
+import { CONFIG, STATE } from './config.js?v=26';
+import { mainGroup } from './scene.js?v=26';
+import { createGlowTexture } from './utils.js?v=26';
 
 /** 礼盒停在树根的高度上，开场时略微偏上，让它在画面中下部而不是贴着屏幕底 */
 const BOX_Y = -2.6;
@@ -196,7 +196,7 @@ export function initIntro({ star, onDone }) {
     heartGlow = new THREE.Sprite(
         new THREE.SpriteMaterial({
             map: createGlowTexture(),
-            color: 0xffb8dc,
+            color: 0xffc46b,
             transparent: true,
             opacity: 0,
             blending: THREE.AdditiveBlending,
@@ -229,7 +229,7 @@ function createStarTrail() {
         const sprite = new THREE.Sprite(
             new THREE.SpriteMaterial({
                 map: tex,
-                color: 0xffd9a4,
+                color: 0xffe3b4,
                 transparent: true,
                 opacity: 0,
                 blending: THREE.AdditiveBlending,
@@ -615,10 +615,10 @@ function createGiftBox() {
     boxMats = [];
 
     const roseMat = new THREE.MeshStandardMaterial({
-        color: 0x8e1b3f,
+        color: 0x6b1220,
         metalness: 0.45,
         roughness: 0.32,
-        emissive: 0x3d0a1c,
+        emissive: 0x2c0a12,
         emissiveIntensity: 0.35,
         transparent: true,
         opacity: 1,
@@ -627,7 +627,7 @@ function createGiftBox() {
         color: CONFIG.colors.champagneGold,
         metalness: 1,
         roughness: 0.18,
-        emissive: 0x6a4a10,
+        emissive: 0x5a1220,
         emissiveIntensity: 0.7,
         transparent: true,
         opacity: 1,
@@ -666,7 +666,7 @@ function createGiftBox() {
     innerGlow = new THREE.Sprite(
         new THREE.SpriteMaterial({
             map: glowTex,
-            color: 0xffd8ee,
+            color: 0xffd79a,
             transparent: true,
             opacity: 0,
             blending: THREE.AdditiveBlending,
@@ -681,7 +681,7 @@ function createGiftBox() {
     burstGlow = new THREE.Sprite(
         new THREE.SpriteMaterial({
             map: glowTex,
-            color: 0xfff2cc,
+            color: 0xfff4e2,
             transparent: true,
             opacity: 0,
             blending: THREE.AdditiveBlending,
@@ -692,7 +692,7 @@ function createGiftBox() {
     burstGlow.scale.setScalar(0.5);
     group.add(burstGlow);
 
-    innerLight = new THREE.PointLight(0xffc2e0, 0, 14, 2);
+    innerLight = new THREE.PointLight(0xff9a5c, 0, 14, 2);
     innerLight.position.y = 1.6;
     group.add(innerLight);
 

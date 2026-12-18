@@ -9,10 +9,10 @@
  * 再往 kinds 里加一行（weight 是出现概率，别超过 0.01 太多）。
  */
 import * as THREE from 'three';
-import { CONFIG, STATE } from './config.js?v=18';
-import { mainGroup, camera, clock } from './scene.js?v=18';
-import { Particle, particleSystem, registerInstancedMesh } from './particle.js?v=18';
-import { createGlowTexture } from './utils.js?v=18';
+import { CONFIG, STATE } from './config.js?v=26';
+import { mainGroup, camera, clock } from './scene.js?v=26';
+import { Particle, particleSystem, registerInstancedMesh } from './particle.js?v=26';
+import { createGlowTexture } from './utils.js?v=26';
 
 let star = null;
 let starGlow = null;
@@ -29,7 +29,7 @@ export function createTree() {
     const mat = {
         pink: new THREE.MeshStandardMaterial({
             color: CONFIG.colors.pinkDream,
-            emissive: 0xff4f9e, emissiveIntensity: 1.15,
+            emissive: 0xff5a30, emissiveIntensity: 1.15,
             metalness: 0.15, roughness: 0.55,
         }),
         gold: new THREE.MeshStandardMaterial({
@@ -38,18 +38,18 @@ export function createTree() {
             // 金尘要"亮"但不能"发白"：自发光用饱和的琥珀金，
             // 强度控制在刚够擦过 Bloom 阈值的程度 —— 太高会被 Reinhard 色调映射推成奶白，
             // 满树金点就成了一层粉笔灰，反而失去金色
-            emissive: 0xffab3d, emissiveIntensity: 1.0,
+            emissive: 0xffc470, emissiveIntensity: 1.0,
             envMapIntensity: 2.2,
         }),
         gem: new THREE.MeshStandardMaterial({
-            color: 0xffd9ec,
-            emissive: 0xff86bd, emissiveIntensity: 1.35,
+            color: 0x9ff2b4,
+            emissive: 0x2ec96b, emissiveIntensity: 1.35,
             metalness: 0.4, roughness: 0.15,
         }),
         apple: new THREE.MeshPhysicalMaterial({
             color: CONFIG.colors.accentRed,
             metalness: 0.3, roughness: 0.16, clearcoat: 1.0,
-            emissive: 0x6e0018, emissiveIntensity: 0.8,
+            emissive: 0x3d0a10, emissiveIntensity: 0.8,
         }),
     };
 
@@ -59,9 +59,9 @@ export function createTree() {
     // 权重：几乎全是星尘，只在枝头挂几颗小苹果点缀。
     // 装饰物再好看也是陪衬 —— 一多就把整棵树变成一堆果子，星尘的通透感全没了。
     const kinds = [
-        { type: 'SPARK_PINK', geo: geo.spark, mat: mat.pink,  weight: 0.47, scale: [0.16, 0.33] },
+        { type: 'SPARK_PINK', geo: geo.spark, mat: mat.pink,  weight: 0.50, scale: [0.16, 0.33] },
         { type: 'SPARK_GOLD', geo: geo.spark, mat: mat.gold,  weight: 0.34, scale: [0.15, 0.3] },
-        { type: 'GEM',        geo: geo.gem,   mat: mat.gem,   weight: 0.18, scale: [0.18, 0.34] },
+        { type: 'GEM',        geo: geo.gem,   mat: mat.gem,   weight: 0.14, scale: [0.18, 0.34] },
         { type: 'APPLE',      geo: geo.apple, mat: mat.apple, weight: 0.006, scale: [0.6, 0.85] },
     ];
 
@@ -174,8 +174,8 @@ function createStar() {
     geometry.center();
 
     const material = new THREE.MeshStandardMaterial({
-        color: 0xffe6a8,
-        emissive: 0xffb43c, emissiveIntensity: 1.1,
+        color: 0xfff1c9,
+        emissive: 0xffc85f, emissiveIntensity: 1.1,
         metalness: 0.85, roughness: 0.08,
     });
 
@@ -189,7 +189,7 @@ function createStar() {
     starGlow = new THREE.Sprite(
         new THREE.SpriteMaterial({
             map: createGlowTexture(),
-            color: 0xffd9a0,
+            color: 0xffdca0,
             transparent: true,
             opacity: 0.75,
             blending: THREE.AdditiveBlending,
@@ -211,7 +211,7 @@ export function createDust() {
 
     const geometry = new THREE.SphereGeometry(0.5, 6, 6);
     const material = new THREE.MeshBasicMaterial({
-        color: 0xffe9c9,
+        color: 0xfff2dc,
         transparent: true,
         opacity: 0.55,
         blending: THREE.AdditiveBlending,
