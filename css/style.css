@@ -2,8 +2,8 @@
 body {
     margin: 0;
     overflow: hidden;
-    background: radial-gradient(ellipse at 50% 40%, #5a1038 0%, #35103f 45%, #1a0714 100%);
-    background-color: #1a0714;
+    background: radial-gradient(ellipse at 50% 40%, #4a0d16 0%, #2e0810 45%, #120309 100%);
+    background-color: #120309;
     font-family: 'Times New Roman', serif;
 }
 
@@ -17,7 +17,7 @@ body {
 #loader {
     position: absolute;
     inset: 0;
-    background: #050d1a;
+    background: #0d0206;
     z-index: 100;
     display: flex;
     flex-direction: column;
@@ -29,8 +29,8 @@ body {
 .spinner {
     width: 40px;
     height: 40px;
-    border: 1px solid rgba(212, 175, 55, 0.2);
-    border-top: 1px solid #d4af37;
+    border: 1px solid rgba(255, 205, 122, 0.2);
+    border-top: 1px solid #ffcf86;
     border-radius: 50%;
     animation: spin 1s linear infinite;
 }
@@ -40,7 +40,7 @@ body {
 }
 
 .loader-text {
-    color: #d4af37;
+    color: #ffcf86;
     font-size: 14px;
     letter-spacing: 4px;
     margin-top: 20px;
@@ -73,12 +73,12 @@ h1 {
      * Safari（iPad / iPhone）会在拆分那一帧把整行渐变再画一遍，看起来就是
      * "整行标题重影闪一下"。纯色金字 + 辉光，视觉差别很小，各端都不会重影。
      */
-    color: #ffe9a8;
+    color: #fff6e8;
     font-size: clamp(28px, 6vw, 56px);
     margin: 0;
     font-weight: 400;
     letter-spacing: 6px;
-    text-shadow: 0 0 50px rgba(252, 238, 167, 0.45);
+    text-shadow: 0 0 50px rgba(255, 196, 110, 0.45);
     font-family: 'Cinzel', 'Times New Roman', serif;
     opacity: 0.95;
     text-align: center;
@@ -105,9 +105,9 @@ h1 {
 }
 
 .upload-btn {
-    background: rgba(20, 20, 20, 0.6);
-    border: 1px solid rgba(212, 175, 55, 0.4);
-    color: #d4af37;
+    background: rgba(34, 8, 12, 0.65);
+    border: 1px solid rgba(255, 205, 122, 0.4);
+    color: #ffcf86;
     padding: 10px 20px;
     cursor: pointer;
     text-transform: uppercase;
@@ -123,13 +123,13 @@ h1 {
 
 .upload-btn:hover,
 .upload-btn:focus-within {
-    background: #d4af37;
+    background: #ffcf86;
     color: #000;
-    box-shadow: 0 0 20px rgba(212, 175, 55, 0.5);
+    box-shadow: 0 0 20px rgba(255, 205, 122, 0.5);
 }
 
 .hint-text {
-    color: rgba(212, 175, 55, 0.5);
+    color: rgba(255, 205, 122, 0.5);
     font-size: 9px;
     letter-spacing: 1px;
     text-transform: uppercase;
@@ -153,7 +153,7 @@ input[type='file'] {
     left: 30px;
     width: 280px;
     height: 210px;
-    border: 1px solid rgba(212, 175, 55, 0.5);
+    border: 1px solid rgba(255, 205, 122, 0.5);
     box-shadow: 0 0 20px rgba(0, 0, 0, 0.9);
     border-radius: 4px;
     overflow: hidden;
@@ -176,7 +176,7 @@ input[type='file'] {
     bottom: 5px;
     left: 5px;
     right: 5px;
-    color: rgba(212, 175, 55, 0.8);
+    color: rgba(255, 205, 122, 0.8);
     font-size: 10px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     background: rgba(0, 0, 0, 0.5);
@@ -219,7 +219,7 @@ input[type='file'] {
     top: 5px;
     left: 5px;
     display: none;
-    color: rgba(212, 175, 55, 0.9);
+    color: rgba(255, 205, 122, 0.9);
     font-size: 10px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     background: rgba(0, 0, 0, 0.6);
@@ -227,6 +227,66 @@ input[type='file'] {
     pointer-events: none;
 }
 
+/* 摄像头没开成：面板不隐藏，说明原因并给一个重试入口 */
+#webcam-wrapper.cam-off {
+    background: radial-gradient(120% 120% at 50% 0%, rgba(58, 10, 14, 0.96), rgba(10, 2, 5, 0.96));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    border: 1px dashed rgba(255, 205, 122, 0.45);
+    /* 面板本身不吃点击，但里面的按钮必须能点 */
+    pointer-events: none;
+}
+
+#webcam-wrapper.cam-off #webcam,
+#webcam-wrapper.cam-off #debug-info {
+    display: none;
+}
+
+/* 没开摄像头时，状态文字从角落挪到正中，字号放大，别再是一行被截断的小字 */
+#webcam-wrapper.cam-off #status-info {
+    position: static;
+    inset: auto;
+    padding: 0 14px;
+    background: none;
+    color: #ffe0b0;
+    font-size: 13px;
+    line-height: 1.55;
+    text-align: center;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+}
+
+#cam-hint {
+    display: none;
+    padding: 0 12px;
+    color: rgba(255, 205, 122, 0.6);
+    font-size: 11px;
+    line-height: 1.5;
+    text-align: center;
+}
+
+#webcam-wrapper.cam-off #cam-hint {
+    display: block;
+}
+
+#cam-retry {
+    padding: 8px 18px;
+    font: 500 12px/1 "Cinzel", serif;
+    letter-spacing: 0.06em;
+    color: #2a0a10;
+    background: linear-gradient(92deg, #f2b45c, #ffe9c2 45%, #e0642f 80%);
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    pointer-events: auto;
+}
+
+#cam-retry:hover { filter: brightness(1.08); }
 .debug-visible #debug-info {
     display: block;
 }
@@ -288,6 +348,36 @@ input[type='file'] {
         white-space: normal;
         max-height: 21px;
     }
+
+    /* 没开摄像头时面板要放得下三行字 + 按钮，所以单独放大一点 */
+    #webcam-wrapper.cam-off {
+        width: 152px;
+        height: auto;
+        min-height: 92px;
+        padding: 10px 0;
+        box-sizing: border-box;
+    }
+
+    #webcam-wrapper.cam-off #status-info {
+        font-size: 11px;
+        padding: 0 10px;
+    }
+
+    #webcam-wrapper.cam-off #cam-hint {
+        font-size: 9.5px;
+        padding: 0 8px;
+    }
+
+    #cam-retry {
+        font-size: 9px;
+        padding: 4px 8px;
+        letter-spacing: 0;
+    }
+
+    #webcam-wrapper.cam-off #cam-retry {
+        font-size: 10px;
+        padding: 6px 12px;
+    }
 }
 
 /* ============ 开场前的礼物弹窗 ============ */
@@ -300,7 +390,7 @@ input[type='file'] {
     justify-content: center;
     padding: 28px;
     box-sizing: border-box;
-    background: radial-gradient(120% 80% at 50% 40%, rgba(58, 8, 32, 0.55), rgba(4, 6, 14, 0.9) 70%);
+    background: radial-gradient(120% 80% at 50% 40%, rgba(56, 10, 14, 0.55), rgba(6, 2, 4, 0.9) 70%);
     backdrop-filter: blur(3px);
     animation: fade-in 0.8s ease both;
     transition: opacity 0.6s ease;
@@ -321,10 +411,10 @@ input[type='file'] {
     padding: 40px 26px 34px;
     box-sizing: border-box;
     text-align: center;
-    border: 1px solid rgba(255, 205, 130, 0.35);
+    border: 1px solid rgba(255, 200, 120, 0.35);
     border-radius: 14px;
-    background: linear-gradient(160deg, rgba(36, 10, 24, 0.92), rgba(12, 6, 18, 0.94));
-    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6), inset 0 0 42px rgba(255, 176, 120, 0.08);
+    background: linear-gradient(160deg, rgba(40, 8, 12, 0.92), rgba(10, 2, 6, 0.94));
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6), inset 0 0 42px rgba(110, 214, 140, 0.10);
 }
 
 /* 卡片外的一圈柔光，像还没点亮的那颗星在呼吸 */
@@ -334,7 +424,7 @@ input[type='file'] {
     inset: -1px;
     border-radius: 14px;
     pointer-events: none;
-    box-shadow: 0 0 34px rgba(255, 170, 130, 0.25);
+    box-shadow: 0 0 34px rgba(255, 180, 90, 0.28);
     animation: gift-breathe 3.6s ease-in-out infinite;
 }
 
@@ -345,7 +435,7 @@ input[type='file'] {
 
 .gift-line {
     margin: 0 0 6px;
-    color: #ffe6c2;
+    color: #fff0d8;
     font-family: 'Cinzel', 'Times New Roman', serif;
     font-size: 15px;
     letter-spacing: 4px;
@@ -356,7 +446,7 @@ input[type='file'] {
     font-size: 22px;
     line-height: 1.7;
     letter-spacing: 3px;
-    background: linear-gradient(92deg, #ffd9a8, #fff4d6 45%, #ffb7c9 80%);
+    background: linear-gradient(92deg, #f2b45c, #ffe9c2 45%, #e0642f 80%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -372,23 +462,23 @@ input[type='file'] {
 .gift-btn {
     min-width: 150px;
     padding: 12px 34px;
-    border: 1px solid rgba(255, 214, 150, 0.75);
+    border: 1px solid rgba(255, 205, 130, 0.75);
     border-radius: 999px;
-    background: linear-gradient(180deg, rgba(255, 214, 150, 0.22), rgba(255, 150, 170, 0.16));
-    color: #ffeccd;
+    background: linear-gradient(180deg, rgba(255, 205, 130, 0.22), rgba(225, 80, 50, 0.20));
+    color: #fff3dd;
     font-family: inherit;
     font-size: 15px;
     letter-spacing: 6px;
     cursor: pointer;
     transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
-    box-shadow: 0 0 22px rgba(255, 190, 140, 0.3);
+    box-shadow: 0 0 22px rgba(255, 200, 120, 0.3);
 }
 
 .gift-btn:hover,
 .gift-btn:focus-visible {
     transform: translateY(-1px);
-    background: linear-gradient(180deg, rgba(255, 224, 170, 0.32), rgba(255, 160, 180, 0.22));
-    box-shadow: 0 0 32px rgba(255, 200, 150, 0.5);
+    background: linear-gradient(180deg, rgba(255, 215, 140, 0.32), rgba(230, 90, 55, 0.24));
+    box-shadow: 0 0 32px rgba(255, 200, 120, 0.5);
     outline: none;
 }
 
@@ -402,7 +492,7 @@ input[type='file'] {
     justify-content: center;
     padding: 24px;
     box-sizing: border-box;
-    background: rgba(5, 13, 26, 0.72);
+    background: rgba(12, 3, 7, 0.72);
     backdrop-filter: blur(6px);
     animation: fade-in 0.5s ease both;
 }
@@ -416,16 +506,16 @@ input[type='file'] {
     width: 100%;
     padding: 32px;
     box-sizing: border-box;
-    border: 1px solid rgba(212, 175, 55, 0.35);
+    border: 1px solid rgba(255, 205, 122, 0.35);
     border-radius: 6px;
-    background: rgba(10, 16, 28, 0.9);
+    background: rgba(16, 4, 9, 0.9);
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
     text-align: center;
 }
 
 .onboarding-card h2 {
     margin: 0 0 24px;
-    color: #fceea7;
+    color: #fff2dc;
     font-family: 'Cinzel', 'Times New Roman', serif;
     font-size: 20px;
     font-weight: 400;
@@ -458,7 +548,7 @@ input[type='file'] {
 }
 
 .gesture-list strong {
-    color: #d4af37;
+    color: #ffcf86;
     font-size: 13px;
     letter-spacing: 1px;
     font-weight: 500;
@@ -480,9 +570,9 @@ input[type='file'] {
 .onboarding-note kbd {
     display: inline-block;
     padding: 1px 5px;
-    border: 1px solid rgba(212, 175, 55, 0.4);
+    border: 1px solid rgba(255, 205, 122, 0.4);
     border-radius: 3px;
-    color: #d4af37;
+    color: #ffcf86;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 10px;
 }
@@ -512,11 +602,11 @@ input[type='file'] {
     max-width: 300px;
     transform: none;
     text-align: left;
-    color: #ffd9e6;
+    color: #ffeacd;
     font-family: 'Cinzel', 'Noto Serif SC', serif;
     line-height: 2;
     font-size: 15px;
-    text-shadow: 0 0 12px #ff6fa8;
+    text-shadow: 0 0 12px #e05a2b;
     z-index: 5;
     pointer-events: none;
 }
@@ -524,7 +614,7 @@ input[type='file'] {
 #love-note b {
     display: block;
     font-size: 20px;
-    color: #f2c46d;
+    color: #ffd18a;
     margin-bottom: 8px;
 }
 
@@ -605,7 +695,7 @@ h1,
 .reveal-char.is-in {
     opacity: 1;
     transform: none;
-    text-shadow: 0 0 14px rgba(255, 154, 200, 0.55), 0 0 26px rgba(242, 196, 109, 0.25);
+    text-shadow: 0 0 14px rgba(232, 86, 48, 0.55), 0 0 26px rgba(255, 205, 130, 0.25);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -613,95 +703,6 @@ h1,
         opacity: 1;
         transform: none;
         transition: none;
-    }
-}
-
-/* ============ 手势面板：没开摄像头时不藏着，说清楚原因 + 给个入口 ============ */
-#webcam-wrapper.cam-off {
-    background: radial-gradient(120% 120% at 50% 0%, rgba(58, 16, 40, 0.96), rgba(14, 6, 18, 0.96));
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 9px;
-    border: 1px dashed rgba(212, 175, 55, 0.45);
-    /* 面板本身不吃点击，但里面的按钮必须能点 */
-    pointer-events: none;
-}
-
-#webcam-wrapper.cam-off #webcam,
-#webcam-wrapper.cam-off #debug-info {
-    display: none;
-}
-
-/* 没开摄像头时，状态文字从角落挪到正中，字号放大，别再是一行被截断的小字 */
-#webcam-wrapper.cam-off #status-info {
-    position: static;
-    inset: auto;
-    padding: 0 14px;
-    background: none;
-    color: #ffe6c2;
-    font-size: 13px;
-    line-height: 1.55;
-    text-align: center;
-    white-space: normal;
-    overflow: visible;
-    text-overflow: clip;
-}
-
-#cam-hint {
-    display: none;
-    padding: 0 12px;
-    color: rgba(255, 214, 150, 0.62);
-    font-size: 11px;
-    line-height: 1.5;
-    text-align: center;
-}
-
-#webcam-wrapper.cam-off #cam-hint {
-    display: block;
-}
-
-#cam-retry {
-    padding: 8px 18px;
-    font: 500 12px/1 "Cinzel", serif;
-    letter-spacing: 0.06em;
-    color: #2a0d16;
-    background: linear-gradient(92deg, #ffd9a8, #fff4d6 45%, #ffb7c9 80%);
-    border: 0;
-    border-radius: 999px;
-    cursor: pointer;
-    white-space: nowrap;
-    pointer-events: auto;
-}
-
-#cam-retry:hover {
-    filter: brightness(1.08);
-}
-
-@media (max-width: 720px) {
-    /* 没开摄像头时面板要放得下三行字 + 按钮，所以单独放大一点 */
-    #webcam-wrapper.cam-off {
-        width: 152px;
-        height: auto;
-        min-height: 92px;
-        padding: 10px 0;
-        box-sizing: border-box;
-    }
-
-    #webcam-wrapper.cam-off #status-info {
-        font-size: 11px;
-        padding: 0 10px;
-    }
-
-    #webcam-wrapper.cam-off #cam-hint {
-        font-size: 9.5px;
-        padding: 0 8px;
-    }
-
-    #webcam-wrapper.cam-off #cam-retry {
-        font-size: 10px;
-        padding: 6px 12px;
     }
 }
 
