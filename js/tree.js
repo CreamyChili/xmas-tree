@@ -9,10 +9,10 @@
  * 再往 kinds 里加一行（weight 是出现概率，别超过 0.01 太多）。
  */
 import * as THREE from 'three';
-import { CONFIG, STATE } from './config.js?v=26';
-import { mainGroup, camera, clock } from './scene.js?v=26';
-import { Particle, particleSystem, registerInstancedMesh } from './particle.js?v=26';
-import { createGlowTexture } from './utils.js?v=26';
+import { CONFIG, STATE } from './config.js?v=27';
+import { mainGroup, camera, clock } from './scene.js?v=27';
+import { Particle, particleSystem, registerInstancedMesh } from './particle.js?v=27';
+import { createGlowTexture } from './utils.js?v=27';
 
 let star = null;
 let starGlow = null;
@@ -174,9 +174,9 @@ function createStar() {
     geometry.center();
 
     const material = new THREE.MeshStandardMaterial({
-        color: 0xfff1c9,
-        emissive: 0xffc85f, emissiveIntensity: 1.1,
-        metalness: 0.85, roughness: 0.08,
+        color: 0xffd8c4,
+        emissive: 0xffa072, emissiveIntensity: 1.05,
+        metalness: 0.9, roughness: 0.12,
     });
 
     const group = new THREE.Group();
@@ -189,7 +189,7 @@ function createStar() {
     starGlow = new THREE.Sprite(
         new THREE.SpriteMaterial({
             map: createGlowTexture(),
-            color: 0xffdca0,
+            color: 0xffc4a4,
             transparent: true,
             opacity: 0.75,
             blending: THREE.AdditiveBlending,

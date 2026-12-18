@@ -14,9 +14,9 @@
  * 这样 2300 颗粒子依旧只有个位数 draw call。
  */
 import * as THREE from 'three';
-import { CONFIG, STATE } from './config.js?v=26';
-import { mainGroup } from './scene.js?v=26';
-import { createGlowTexture } from './utils.js?v=26';
+import { CONFIG, STATE } from './config.js?v=27';
+import { mainGroup } from './scene.js?v=27';
+import { createGlowTexture } from './utils.js?v=27';
 
 /** 礼盒停在树根的高度上，开场时略微偏上，让它在画面中下部而不是贴着屏幕底 */
 const BOX_Y = -2.6;
@@ -624,10 +624,10 @@ function createGiftBox() {
         opacity: 1,
     });
     const goldMat = new THREE.MeshStandardMaterial({
-        color: CONFIG.colors.champagneGold,
+        color: 0xf3c0a6,
         metalness: 1,
-        roughness: 0.18,
-        emissive: 0x5a1220,
+        roughness: 0.16,
+        emissive: 0x6e211b,
         emissiveIntensity: 0.7,
         transparent: true,
         opacity: 1,
