@@ -30,6 +30,14 @@ let lastVideoTime = -1;
 let consecutiveErrors = 0;
 let starting = false;
 
+const BOOT_TIME = Date.now();
+let predictBound = false;      // 一个 stream 只能绑一次 predictWebcam
+let deniedByUser = false;      // 浏览器/用户明确拒绝后，不再无声重试
+let camRetryTimer = null;
+let camRetryCount = 0;
+let modelTries = 0;
+let watched = false;
+
 /** 摄像头是否真的已经在出画面（语音之外的唯一判据）。 */
 export function isGestureOn() {
     return !!(video && video.srcObject);
@@ -37,6 +45,7 @@ export function isGestureOn() {
 
 /** @returns {Promise<boolean>} 手势是否成功启用 */
 export async function initGestures() {
+    armAutoWatch();
     // 点「开启摄像头」重试时可能连点，别同时起两次 getUserMedia
     if (starting) return false;
     starting = true;
@@ -56,45 +65,162 @@ async function start() {
         return false;
     }
 
-    if (!handLandmarker) {
-        setStatus('正在加载手势模型…');
-        try {
-            // 手机流量下这个模型有几 MB，卡住不动的话用户只会看到一句"正在加载"，
-            // 所以给个上限：超过 22 秒就当失败，露出重试按钮
-            const vision = await withTimeout(FilesetResolver.forVisionTasks(WASM_PATH), 22000);
-            handLandmarker = await withTimeout(
-                HandLandmarker.createFromOptions(vision, {
-                    baseOptions: { modelAssetPath: MODEL_PATH, delegate: 'GPU' },
-                    runningMode: 'VIDEO',
-                    numHands: 1,
-                }),
-                22000
-            );
-        } catch (err) {
-            console.warn('[tree] 手势模型加载失败，仅鼠标模式可用', err);
-            showCamOff('手势模型加载失败 · 点按钮重试', true);
-            return false;
-        }
-    }
+    /*
+     * 顺序是重点：先开摄像头，再加载模型。
+     * 旧版先等模型（wasm 走 CDN，国内几 MB 常常二十几秒），模型没下来就永远
+     * 走不到 getUserMedia —— 用户那边看到的就成了「摄像头打开失败」。
+     */
+    if (!(await openCamera())) return false;
+
+    await loadModel();
+    return true;
+}
+
+/* ==================== 摄像头 ==================== */
+
+async function openCamera() {
+    if (isGestureOn()) return true;
 
     if (!navigator.mediaDevices?.getUserMedia) {
         showCamOff('当前浏览器不支持摄像头', false);
         return false;
     }
+    if (!window.isSecureContext) {
+        showCamOff('要用 https 链接打开才能开摄像头', false);
+        return false;
+    }
+
+    setStatus('正在打开摄像头…');
+
+    // 先用带方向/分辨率的约束，不行再退回最宽松的 video:true
+    const tries = [
+        { video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false },
+        { video: true, audio: false },
+    ];
+
+    let lastErr = null;
+    for (const constraints of tries) {
+        try {
+            // 浏览器弹了授权框但用户一直没点，getUserMedia 会一直挂着 ——
+            // 4 秒后把状态改成「等你点允许」，免得面板停在「正在打开摄像头」像个死穴
+            const waiting = setTimeout(() => {
+                if (!isGestureOn()) setStatus('等待浏览器允许使用摄像头…');
+            }, 4000);
+            let stream;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia(constraints);
+            } finally {
+                clearTimeout(waiting);
+            }
+            video.srcObject = stream;
+            try { await video.play(); } catch (e) { /* 自动播放被拦时 loadeddata 仍会来 */ }
+            if (!predictBound) {
+                predictBound = true;
+                video.addEventListener('loadeddata', predictWebcam, { once: true });
+            }
+            showCamOff(null);
+            setStatus('摄像头已开启 · 伸手试试');
+            deniedByUser = false;
+            camRetryCount = 0;
+            return true;
+        } catch (err) {
+            lastErr = err;
+            // 权限类 / 设备不存在，换约束也没用
+            if (err && ['NotAllowedError', 'SecurityError', 'NotSupportedError', 'NotFoundError', 'DevicesNotFoundError'].includes(err.name)) break;
+        }
+    }
+
+    handleCameraError(lastErr);
+    return false;
+}
+
+function handleCameraError(err) {
+    const name = err?.name || '';
+    const inApp = /MicroMessenger|QQ\/|Weibo|AlipayClient|DingTalk|Feishu|Lark/i.test(navigator.userAgent);
+
+    if (inApp) {
+        // 微信/QQ 内置浏览器基本拿不到摄像头，只能引导去系统浏览器
+        showCamOff('微信内开不了摄像头 · 点右上角 ··· 用浏览器打开', true);
+        return;
+    }
+    if (name === 'NotAllowedError' || name === 'SecurityError') {
+        deniedByUser = true;
+        showCamOff('摄像头被拦了 · 点地址栏的相机图标允许后再点这里', true);
+        return;
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        showCamOff('没找到摄像头设备', true);
+        return;
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') {
+        // 常见于别的 App 正占着摄像头，过几秒通常就释放了 —— 自动再试
+        showCamOff('摄像头被占用 · 正在自动重试…', true);
+        scheduleCamRetry(2500);
+        return;
+    }
+    showCamOff('摄像头没打开 · 点这里重试', true);
+}
+
+function scheduleCamRetry(ms) {
+    if (camRetryTimer || camRetryCount >= 4) return;
+    camRetryTimer = setTimeout(() => {
+        camRetryTimer = null;
+        camRetryCount++;
+        initGestures();
+    }, ms);
+}
+
+/**
+ * 自动重开的触发点，目标是「只要不是用户自己拒绝，就不用动手」：
+ * 首次触摸（iOS 要求授权发生在用户手势里）、切回前台、以及隔几秒的兜底探测。
+ */
+function armAutoWatch() {
+    if (watched) return;
+    watched = true;
+
+    const kick = () => {
+        if (!isGestureOn() && !deniedByUser && !starting) {
+            camRetryCount = 0;
+            initGestures();
+        }
+    };
+    document.addEventListener('pointerdown', kick, { once: true, passive: true });
+    document.addEventListener('touchstart', kick, { once: true, passive: true });
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') kick();
+    });
+
+    const timer = setInterval(() => {
+        if (isGestureOn() || deniedByUser) return;
+        if (Date.now() - BOOT_TIME > 10 * 60 * 1000) { clearInterval(timer); return; }
+        if (!starting) initGestures();
+    }, 6000);
+}
+
+/* ==================== 模型 ==================== */
+
+async function loadModel() {
+    if (handLandmarker) return true;
 
     try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
-        });
-        video.srcObject = stream;
-        video.addEventListener('loadeddata', predictWebcam, { once: true });
-        showCamOff(null);
-        setStatus('摄像头已开启，伸手试试');
+        setStatus('摄像头已开 · 正在加载手势模型…');
+        const vision = await withTimeout(FilesetResolver.forVisionTasks(WASM_PATH), 40000);
+        handLandmarker = await withTimeout(
+            HandLandmarker.createFromOptions(vision, {
+                baseOptions: { modelAssetPath: MODEL_PATH, delegate: 'GPU' },
+                runningMode: 'VIDEO',
+                numHands: 1,
+            }),
+            40000
+        );
+        setStatus('手势已就绪 · 伸手试试');
         return true;
     } catch (err) {
-        // iOS / 微信里常见：没点过授权、或者上次点了「拒绝」，这里给个能重试的按钮
-        console.warn('[tree] 摄像头不可用', err);
-        showCamOff('点一下，开启手势', true);
+        modelTries++;
+        console.warn('[tree] 手势模型加载失败，画面照常可用', err);
+        // 画面已经在了，模型可以慢慢补：自动再试两次，之后靠点屏幕重试
+        setStatus(modelTries < 3 ? '手势模型加载中 · 稍等' : '手势模型没加载上 · 点屏幕重试');
+        if (modelTries < 3) setTimeout(() => { if (!handLandmarker) initGestures(); }, 8000);
         return false;
     }
 }
