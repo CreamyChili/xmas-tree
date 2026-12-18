@@ -704,3 +704,25 @@ h1,
         padding: 6px 12px;
     }
 }
+
+/* ============ 手势面板的文字字体 ============ */
+/*
+ * 这一块原来没写 font-family：status-info 走 monospace、cam-hint / cam-retry 走
+ * body 的 Times/serif，两者都没有中文字形，中文只能回退到系统默认的宋体，
+ * 于是左下角就成了「又细又散、跟页面西文风格不搭」的样子。
+ * 这里统一成系统中文无衬线。
+ */
+#webcam-wrapper #status-info,
+#webcam-wrapper #cam-hint,
+#webcam-wrapper #cam-retry {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei",
+                 "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC", sans-serif;
+}
+
+#webcam-wrapper #status-info { letter-spacing: 0.02em; }
+#webcam-wrapper #cam-hint { letter-spacing: 0.04em; }
+#webcam-wrapper #cam-retry {
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+}
