@@ -2,10 +2,10 @@
  * 照片：加载、做成金框拍立得、沿树身螺旋排布。
  */
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=28';
-import { mainGroup, camera } from './scene.js?v=28';
-import { Particle, particleSystem } from './particle.js?v=28';
-import { createPlaceholderTexture, createGlowTexture } from './utils.js?v=28';
+import { CONFIG } from './config.js?v=29';
+import { mainGroup, camera } from './scene.js?v=29';
+import { Particle, particleSystem } from './particle.js?v=29';
+import { createPlaceholderTexture, createGlowTexture } from './utils.js?v=29';
 
 /**
  * 黄金角。照片沿螺旋排布时只按高度算角度会退化：

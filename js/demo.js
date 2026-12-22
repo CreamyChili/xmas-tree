@@ -7,7 +7,7 @@
  *
  * 会自动隐藏 UI，并接管形态切换 —— 此时手势识别和 T/S 快捷键都不再生效。
  */
-import { STATE } from './config.js?v=28';
+import { STATE } from './config.js?v=29';
 
 // 每个形态停留多久（秒）
 const SEQUENCE = [
