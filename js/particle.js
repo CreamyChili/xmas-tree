@@ -2,10 +2,10 @@
  * 单个粒子的行为：在「树形」「散开」「聚焦」三种目标位置之间插值。
  */
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=29';
-import { camera, mainGroup, clock } from './scene.js?v=29';
-import { damp } from './utils.js?v=29';
-import { isIntroPlaying, introTarget, introScale } from './intro.js?v=29';
+import { CONFIG } from './config.js?v=30';
+import { camera, mainGroup, clock } from './scene.js?v=30';
+import { damp } from './utils.js?v=30';
+import { isIntroPlaying, introTarget, introScale } from './intro.js?v=30';
 
 /**
  * 复用的临时对象。
