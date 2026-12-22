@@ -73,7 +73,7 @@ h1 {
      * Safari（iPad / iPhone）会在拆分那一帧把整行渐变再画一遍，看起来就是
      * "整行标题重影闪一下"。纯色金字 + 辉光，视觉差别很小，各端都不会重影。
      */
-    color: #fff6e8;
+    color: #f6c76a;
     font-size: clamp(28px, 6vw, 56px);
     margin: 0;
     font-weight: 400;
